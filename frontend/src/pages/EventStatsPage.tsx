@@ -1,0 +1,163 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link, useParams } from "react-router";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { api } from "../api";
+import { useEvent } from "../api/queries";
+import { ApiError, errorMessage, type Participant } from "../api/types";
+import { BackLink } from "../components/BackLink";
+import { QueryPending } from "../components/QueryPending";
+import { useToast } from "../components/toast-context";
+import { formatRange, formatShort } from "../lib/datetime";
+import { NotFoundPage } from "./NotFoundPage";
+
+/** S-8 参加者と数字(F-41〜F-43)。主催者だけが見られる */
+export default function EventStatsPage() {
+  const { id = "" } = useParams();
+  const event = useEvent(id);
+  const participants = useQuery({ queryKey: ["organizer", "participants", id], queryFn: () => api.organizer.participants(id) });
+  const stats = useQuery({ queryKey: ["organizer", "stats", id], queryFn: () => api.organizer.stats(id) });
+  const toast = useToast();
+
+  const error = event.error ?? participants.error ?? stats.error;
+  if (error instanceof ApiError && error.code === "NOT_FOUND") return <NotFoundPage what="イベント" />;
+  if (error instanceof ApiError && error.code === "FORBIDDEN") {
+    return (
+      <main>
+        <BackLink />
+        <p role="alert" className="card mt-4 p-8 text-center">この操作は主催者だけができます</p>
+      </main>
+    );
+  }
+  if (!event.data || !participants.data || !stats.data) return <QueryPending query={event.data ? (participants.data ? stats : participants) : event} />;
+
+  const e = event.data;
+  const s = stats.data;
+  const p = participants.data;
+
+  const downloadCsv = async () => {
+    try {
+      const csv = await api.organizer.csv(id);
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `participants-${id}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast(`CSV を書き出せませんでした。もう一度お試しください（${errorMessage(err)}）`, "error");
+    }
+  };
+
+  return (
+    <main>
+      <title>{`参加者と数字：${e.title} | イベント予約`}</title>
+      <BackLink />
+      <h1 className="mt-2 text-2xl font-bold">
+        <Link to={`/events/${e.id}`} className="hover:underline">
+          {e.title}
+        </Link>
+      </h1>
+      <p className="text-sm text-slate-600">{formatRange(e.startsAt, e.endsAt)}</p>
+
+      <section aria-labelledby="numbers" className="mt-4 grid grid-cols-3 gap-3">
+        <h2 id="numbers" className="sr-only">
+          数字
+        </h2>
+        {[
+          { label: "申込", value: `${s.registeredCount}人` },
+          { label: "キャンセル", value: `${s.canceledCount}人` },
+          { label: "席の埋まり", value: `${s.fillRate}%` },
+        ].map((x) => (
+          <div key={x.label} className="card p-4 text-center">
+            <p className="text-xs text-slate-500">{x.label}</p>
+            <p className="mt-1 text-2xl font-bold">{x.value}</p>
+          </div>
+        ))}
+      </section>
+
+      <section aria-labelledby="chart" className="card mt-4 p-4">
+        <h2 id="chart" className="font-bold">
+          日ごとの申込数
+        </h2>
+        <div className="mt-3 h-56" aria-hidden="true">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={s.daily.map((d) => ({ ...d, label: d.date.slice(5).replace("-", "/") }))}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="label" fontSize={12} />
+              <YAxis allowDecimals={false} fontSize={12} width={32} />
+              <Tooltip formatter={(v) => [`${v}件`, "申込"]} />
+              <Bar dataKey="count" fill="#4f46e5" radius={[3, 3, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+        {/* グラフを読めない人のため、同じ値を表でも出す(画面設計 9章) */}
+        <details className="mt-2 text-sm">
+          <summary className="cursor-pointer text-slate-600">表で見る</summary>
+          <table className="mt-2 w-full max-w-xs text-left">
+            <thead>
+              <tr>
+                <th className="py-1 font-medium">日付</th>
+                <th className="py-1 text-right font-medium">申込数</th>
+              </tr>
+            </thead>
+            <tbody>
+              {s.daily.map((d) => (
+                <tr key={d.date} className="border-t border-slate-100">
+                  <td className="py-1">{d.date}</td>
+                  <td className="py-1 text-right">{d.count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      </section>
+
+      <section aria-labelledby="participants" className="card mt-4 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="participants" className="font-bold">
+            参加者（{p.registered.length}人）
+          </h2>
+          <button type="button" onClick={downloadCsv} className="btn-secondary">
+            CSV で書き出す
+          </button>
+        </div>
+        {p.registered.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-600">まだ申し込みはありません</p>
+        ) : (
+          <ParticipantTable rows={p.registered} kind="registered" />
+        )}
+        {p.canceled.length > 0 && (
+          <>
+            <h3 className="mt-6 font-bold">キャンセルした人（{p.canceled.length}人）</h3>
+            <ParticipantTable rows={p.canceled} kind="canceled" />
+          </>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function ParticipantTable({ rows, kind }: { rows: Participant[]; kind: "registered" | "canceled" }) {
+  return (
+    <table className="mt-3 w-full text-left text-sm">
+      <thead className="text-slate-500">
+        <tr>
+          <th className="py-1 font-medium">表示名</th>
+          <th className="py-1 font-medium">{kind === "registered" ? "申し込んだ日時" : "キャンセルした日時"}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.user.id} className="border-t border-slate-100">
+            <td className="py-1.5">
+              <Link to={`/users/${r.user.id}`} className="hover:underline">
+                {r.user.displayName}
+              </Link>
+            </td>
+            <td className="py-1.5 tabular-nums">{formatShort(kind === "registered" ? r.registeredAt : r.canceledAt!)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
