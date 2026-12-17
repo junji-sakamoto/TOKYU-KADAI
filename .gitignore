@@ -1,0 +1,28 @@
+# 依存パッケージ
+node_modules/
+
+# ビルド結果
+dist/
+*.tsbuildinfo
+
+# 自動生成されるコード
+backend/src/generated/
+
+# 環境変数(秘密情報を含む)。見本だけ登録する
+.env
+.env.*
+!.env.example
+
+# テスト結果
+coverage/
+test-results/
+playwright-report/
+
+# ログ、OSやエディタのファイル
+*.log
+.DS_Store
+Thumbs.db
+.claude/settings.local.json
+
+# GitHub Actionsが作る一時ファイル
+.claude-review/
