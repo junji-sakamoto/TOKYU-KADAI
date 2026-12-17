@@ -8,13 +8,14 @@
 - 設計: docs/機能一覧.md、docs/データ設計.md、docs/画面設計.md、docs/機能定義書/、docs/非機能要件.md
 - 品質: docs/受け入れ条件.md、docs/テスト設計/
 - 現在地と次の作業: docs/作業計画.md
+- 画面の試作: docs/画面の試作.md
 - 文書の形は、これまでの課題 ../jyokyu-kadai/docs/ にそろえる
 
 設計を変えたら、同じブランチで該当する文書も直す。
 
 ## フォルダ(段階0で作る予定)
 
-- `frontend/`: 画面(React + Vite)
+- `frontend/`: 画面(React + Vite)。今はダミーのデータ(`src/mock/`)で動く試作。段階0で本物のサーバーの呼び出しに差し替える(docs/画面の試作.md)
 - `backend/`: APIと配信(NestJS、Prisma)。組み立てた画面も同じサーバーから配る
 - `docker-compose.yml`: 手元のデータベース(PostgreSQL 17)
 - `.github/workflows/`: 自動チェック、Claudeのレビュー、CodeQL、リマインダーの定時実行
