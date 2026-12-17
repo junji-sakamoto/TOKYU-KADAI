@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "typescript", "oxc", "jsx-a11y"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react/only-export-components": ["warn", { "allowConstantExport": true }],
+    // React 17 からの新しい JSX の変換では、import React は要らない
+    "react/react-in-jsx-scope": "off",
+    // 利用者が入れた文字を HTML として動かさない(非機能要件 6章 XSS)
+    "react/no-danger": "error"
+  }
+}
