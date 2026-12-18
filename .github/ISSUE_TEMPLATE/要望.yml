@@ -1,0 +1,40 @@
+name: 要望
+description: 新しい機能や、今ある機能の変更をお願いする
+title: "[要望] "
+labels: ["要望", "見積もり待ち"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ご要望をお聞かせください。作り手が影響と見積もりを出し、承認をいただいてから作ります。
+        **パスワード、招待コード、メールアドレスなどの秘密の情報や個人の情報は書かないでください**（このページは誰でも見られます）。
+  - type: textarea
+    id: want
+    attributes:
+      label: してほしいこと
+      description: どんなことができるようになると良いか、あなたの言葉で書いてください
+      placeholder: 例：イベントの詳細画面から、主催者に質問できるようにしたい
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: なぜ必要か
+      description: 困っていること、できるようになると嬉しいこと
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: 急ぎ具合
+      options:
+        - 次の段階までにほしい
+        - 完成までにほしい
+        - 余裕があれば
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: そのほか
+      description: 参考になる画面やアプリ、気になることなど

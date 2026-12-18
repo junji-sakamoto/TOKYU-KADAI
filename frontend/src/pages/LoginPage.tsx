@@ -39,7 +39,7 @@ export function LoginPage() {
 
   return (
     <>
-      <title>ログイン | イベント予約</title>
+      <title>ログイン | イベント予約管理</title>
       <h1 className="mt-2 text-center text-slate-600">ログイン</h1>
       <form onSubmit={onSubmit} noValidate className="mt-6 space-y-5">
         <FormField label="メールアドレス">

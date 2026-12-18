@@ -132,7 +132,7 @@ function EventForm({ event }: { event?: EventItem }) {
 
   return (
     <main>
-      <title>{`${editing ? "イベントを直す" : "イベントを作る"} | イベント予約`}</title>
+      <title>{`${editing ? "イベントを直す" : "イベントを作る"} | イベント予約管理`}</title>
       <BackLink />
       <h1 className="mt-2 text-2xl font-bold">{editing ? "イベントを直す" : "イベントを作る"}</h1>
       <p className="mt-1 text-sm text-slate-600">日時はすべて日本時間で入力します。</p>

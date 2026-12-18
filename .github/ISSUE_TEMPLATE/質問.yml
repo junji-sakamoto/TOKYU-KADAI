@@ -1,0 +1,25 @@
+name: 質問
+description: 使い方や、進み具合についてたずねる
+title: "[質問] "
+labels: ["質問"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **秘密の情報や個人の情報は書かないでください**（このページは誰でも見られます）。
+  - type: textarea
+    id: question
+    attributes:
+      label: 聞きたいこと
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 背景
+      description: どの画面や文書についての質問か、なぜ知りたいか
+  - type: input
+    id: by-when
+    attributes:
+      label: いつまでに答えがほしいか
+      placeholder: 例：2027-01-10

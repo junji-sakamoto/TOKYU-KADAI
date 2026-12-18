@@ -4,7 +4,9 @@ import { useCategories, useEventList } from "../api/queries";
 import type { EventQuery } from "../api/types";
 import { EventCard } from "../components/EventCard";
 import { InfiniteList } from "../components/InfiniteList";
+import { Tooltip } from "../components/Tooltip";
 import { useToast } from "../components/toast-context";
+import { HINT } from "../lib/button-hints";
 import { filterCount, parseEventQuery, toSearchParams } from "../lib/event-query";
 
 const SORTS = [
@@ -65,7 +67,7 @@ export function EventsPage() {
 
   return (
     <main>
-      <title>イベントを探す | イベント予約</title>
+      <title>イベントを探す | イベント予約管理</title>
       <h1 className="sr-only">イベントを探す</h1>
 
       <search aria-label="検索の条件" className="card block p-4">
@@ -93,9 +95,11 @@ export function EventsPage() {
         </form>
 
         <div className="mt-3 flex items-center justify-between gap-2 md:hidden">
-          <button type="button" aria-expanded={openFilters} onClick={() => setOpenFilters((o) => !o)} className="btn-secondary whitespace-nowrap">
-            絞り込み{count > 0 && `（${count}）`} {openFilters ? "▴" : "▾"}
-          </button>
+          <Tooltip text={HINT.filters} align="start">
+            <button type="button" aria-expanded={openFilters} onClick={() => setOpenFilters((o) => !o)} className="btn-secondary whitespace-nowrap">
+              絞り込み{count > 0 && `（${count}）`} {openFilters ? "▴" : "▾"}
+            </button>
+          </Tooltip>
           {!query.past && <SortSelect value={query.sort ?? "start"} onChange={(s) => update({ sort: s })} />}
         </div>
 
@@ -148,15 +152,16 @@ export function EventsPage() {
         {chips.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {chips.map((c) => (
-              <button
-                key={c.label}
-                type="button"
-                onClick={() => update(c.remove)}
-                aria-label={`条件「${c.label}」を消す`}
-                className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs text-indigo-800 hover:bg-indigo-100"
-              >
-                {c.label} ×
-              </button>
+              <Tooltip key={c.label} text={HINT.removeFilter} align="start">
+                <button
+                  type="button"
+                  onClick={() => update(c.remove)}
+                  aria-label={`条件「${c.label}」を消す`}
+                  className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs text-indigo-800 hover:bg-indigo-100"
+                >
+                  {c.label} ×
+                </button>
+              </Tooltip>
             ))}
             <button type="button" onClick={() => setParams(toSearchParams({ past: query.past }))} className="text-xs text-slate-600 underline">
               条件をすべて消す
@@ -209,13 +214,15 @@ function SortSelect({ value, onChange }: { value: string; onChange: (v: EventQue
   return (
     <label className="flex items-center gap-2 text-sm">
       <span className="shrink-0">並べ替え</span>
-      <select value={value} onChange={(e) => onChange(e.target.value as EventQuery["sort"])} className="input mt-0 py-1.5">
-        {SORTS.map((s) => (
-          <option key={s.value} value={s.value}>
-            {s.label}
-          </option>
-        ))}
-      </select>
+      <Tooltip text={HINT.sort} align="end">
+        <select value={value} onChange={(e) => onChange(e.target.value as EventQuery["sort"])} className="input mt-0 py-1.5">
+          {SORTS.map((s) => (
+            <option key={s.value} value={s.value}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+      </Tooltip>
     </label>
   );
 }

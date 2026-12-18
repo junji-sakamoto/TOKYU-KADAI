@@ -5,6 +5,8 @@ import type { MyEventsTab } from "../api/types";
 import { EventCard } from "../components/EventCard";
 import { InfiniteList } from "../components/InfiniteList";
 import { Tabs } from "../components/Tabs";
+import { Tooltip } from "../components/Tooltip";
+import { HINT } from "../lib/button-hints";
 
 const TABS: { value: MyEventsTab; label: string }[] = [
   { value: "draft", label: "下書き" },
@@ -28,12 +30,14 @@ export function MyEventsPage() {
 
   return (
     <main>
-      <title>主催するイベント | イベント予約</title>
+      <title>主催するイベント | イベント予約管理</title>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold">主催するイベント</h1>
-        <Link to="/events/new" className="btn-primary">
-          ＋ イベントを作る
-        </Link>
+        <Tooltip text={HINT.createEvent}>
+          <Link to="/events/new" className="btn-primary">
+            ＋ イベントを作る
+          </Link>
+        </Tooltip>
       </div>
       <div className="mt-4">
         <Tabs
@@ -53,14 +57,18 @@ export function MyEventsPage() {
               actions={
                 <>
                   {e.status !== "DRAFT" && (
-                    <Link to={`/me/events/${e.id}`} className="btn-secondary py-1.5">
-                      参加者と数字
-                    </Link>
+                    <Tooltip text={HINT.stats}>
+                      <Link to={`/me/events/${e.id}`} className="btn-secondary py-1.5">
+                        参加者と数字
+                      </Link>
+                    </Tooltip>
                   )}
                   {(e.status === "DRAFT" || e.availability !== "ENDED") && e.status !== "CANCELED" && e.availability !== "ONGOING" && (
-                    <Link to={`/events/${e.id}/edit`} className="btn-secondary py-1.5">
-                      直す
-                    </Link>
+                    <Tooltip text={HINT.editEvent}>
+                      <Link to={`/events/${e.id}/edit`} className="btn-secondary py-1.5">
+                        直す
+                      </Link>
+                    </Tooltip>
                   )}
                 </>
               }

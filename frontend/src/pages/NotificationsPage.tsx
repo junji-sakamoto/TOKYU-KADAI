@@ -6,7 +6,7 @@ import { Link } from "react-router";
 import { api } from "../api";
 import type { NotificationItem } from "../api/types";
 import { InfiniteList } from "../components/InfiniteList";
-import { notificationText, UNREAD_KEY } from "../lib/notifications";
+import { notificationLink, notificationText, UNREAD_KEY } from "../lib/notifications";
 
 const ICON: Record<NotificationItem["type"], string> = {
   REGISTRATION_CONFIRMED: "✅",
@@ -15,6 +15,10 @@ const ICON: Record<NotificationItem["type"], string> = {
   EVENT_CANCELED: "⛔",
   EVENT_UPDATED: "✏️",
   REMINDER: "⏰",
+  QUESTION_POSTED: "❓",
+  QUESTION_ANSWERED: "💬",
+  ANNOUNCEMENT: "📣",
+  INQUIRY_REPLIED: "📨",
 };
 
 /** S-9 通知(F-50、F-51、F-55)。開いたら、表示した通知を既読にする */
@@ -40,7 +44,7 @@ export function NotificationsPage() {
 
   return (
     <main>
-      <title>通知 | イベント予約</title>
+      <title>通知 | イベント予約管理</title>
       <h1 className="text-2xl font-bold">通知</h1>
       <div className="mt-4">
         <InfiniteList
@@ -49,7 +53,7 @@ export function NotificationsPage() {
           empty={<div className="card p-8 text-center">通知はありません</div>}
           render={(n) => (
             <Link
-              to={`/events/${n.event.id}`}
+              to={notificationLink(n)}
               className={`card flex items-start gap-3 p-4 hover:bg-slate-50 ${n.read ? "" : "border-indigo-300 bg-indigo-50/50"}`}
             >
               <span aria-hidden="true" className="text-xl">

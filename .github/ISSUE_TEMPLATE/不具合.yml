@@ -1,0 +1,48 @@
+name: 不具合
+description: 思ったとおりに動かないところを知らせる
+title: "[不具合] "
+labels: ["不具合"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        お知らせありがとうございます。同じことを起こせるよう、手順をできるだけ詳しく書いてください。
+        **パスワード、招待コード、メールアドレス、公開 URL などの秘密の情報や個人の情報は書かないでください**（このページは誰でも見られます）。
+  - type: textarea
+    id: steps
+    attributes:
+      label: やったこと（手順）
+      placeholder: |
+        1. イベントの詳細画面を開く
+        2. 「申し込む」を押す
+        3. 確認ダイアログで「申し込む」を押す
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 起きたこと
+      description: 出たメッセージがあれば、そのまま書いてください（エラー番号も）
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: こうなると思っていたこと
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 使った環境
+      placeholder: 例：Windows 11 の Chrome、iPhone の Safari
+  - type: dropdown
+    id: impact
+    attributes:
+      label: 困り具合
+      options:
+        - 使えない（先に進めない）
+        - 困るが、別のやり方で進める
+        - 見た目などで、少し気になる
+    validations:
+      required: true

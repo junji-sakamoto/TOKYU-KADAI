@@ -26,7 +26,7 @@ export function UserPage() {
 
   return (
     <main>
-      <title>{`${user.data.displayName} | イベント予約`}</title>
+      <title>{`${user.data.displayName} | イベント予約管理`}</title>
       <BackLink />
       <section className="card mt-2 flex items-start gap-4 p-5">
         <div aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xl font-bold text-indigo-800">

@@ -2,7 +2,7 @@
 // イベントの日時は「今日」(日本時間)から数えて作るので、いつ開いても受付の状態がそろう
 import { TZDate } from "@date-fns/tz";
 import { TIME_ZONE, nowJst, toIsoUtc } from "../lib/datetime";
-import type { Category, EventFormat, EventStatus, NotificationType } from "../api/types";
+import type { Category, EventFormat, EventStatus, InquiryCategory, InquiryStatus, NotificationType } from "../api/types";
 
 export type UserRow = {
   id: string;
@@ -41,11 +41,57 @@ export type RegistrationRow = {
 export type NotificationRow = {
   id: string;
   userId: string;
-  eventId: string;
+  /** イベントの通知か、問い合わせの通知のどちらか一方(データ設計 2.9) */
+  eventId: string | null;
+  inquiryId: string | null;
   type: NotificationType;
   actorId: string | null;
-  eventTitle: string;
+  eventTitle: string | null;
   readAt: string | null;
+  createdAt: string;
+};
+
+export type QuestionRow = {
+  id: string;
+  eventId: string;
+  userId: string;
+  body: string;
+  answer: string | null;
+  answeredAt: string | null;
+  createdAt: string;
+};
+export type AnnouncementRow = {
+  id: string;
+  eventId: string;
+  title: string;
+  body: string;
+  recipientCount: number;
+  createdAt: string;
+};
+export type InquiryRow = {
+  id: string;
+  userId: string;
+  category: InquiryCategory;
+  subject: string;
+  body: string;
+  status: InquiryStatus;
+  authorReadAt: string;
+  createdAt: string;
+};
+export type InquiryReplyRow = {
+  id: string;
+  inquiryId: string;
+  userId: string;
+  fromOperator: boolean;
+  body: string;
+  createdAt: string;
+};
+export type FeedbackRow = {
+  id: string;
+  eventId: string;
+  userId: string;
+  rating: number;
+  comment: string | null;
   createdAt: string;
 };
 
@@ -55,12 +101,19 @@ export type Db = {
   events: EventRow[];
   registrations: RegistrationRow[];
   notifications: NotificationRow[];
+  questions: QuestionRow[];
+  announcements: AnnouncementRow[];
+  inquiries: InquiryRow[];
+  inquiryReplies: InquiryReplyRow[];
+  feedbacks: FeedbackRow[];
   seq: number;
 };
 
 /** デモで使う、ダミーの招待コードとパスワード(本物ではない) */
 export const DEMO_INVITE_CODE = "DEMO-2027";
 export const DEMO_PASSWORD = "demo1234";
+/** 試作の運営者(本番では環境変数 OPERATOR_EMAILS。機能定義書 08 2章)。ダミーのアドレス */
+export const DEMO_OPERATOR_EMAILS = ["tanaka@example.com"];
 
 export const CATEGORIES: Category[] = [
   { id: 1, slug: "programming", name: "プログラミング" },
@@ -188,6 +241,11 @@ export function createSeed(): Db {
     events: [],
     registrations: [],
     notifications: [],
+    questions: [],
+    announcements: [],
+    inquiries: [],
+    inquiryReplies: [],
+    feedbacks: [],
     seq: 1000,
   };
 
@@ -247,6 +305,7 @@ export function createSeed(): Db {
       id: String(db.seq++),
       userId: "1",
       eventId,
+      inquiryId: null,
       type,
       actorId,
       eventTitle: ev.title,
@@ -260,5 +319,48 @@ export function createSeed(): Db {
   n("REGISTRATION_CONFIRMED", "4", null, 60 * 26, true);
   n("REGISTRATION_CANCELED", "8", "110", 60 * 30, true);
   n("EVENT_UPDATED", "3", null, 60 * 50, true);
+
+  // ---- やり取り(機能定義書 08)の見本 ----
+  const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+  const id = () => String(db.seq++);
+
+  // 質問：React 入門(主催 山田さん)に、答えたもの・まだのもの。TypeScript 型パズル(主催 鈴木さん)に山田さんの質問
+  db.questions.push(
+    { id: id(), eventId: "1", userId: "103", body: "React をまったく触ったことがなくても参加できますか？", answer: "はい、大丈夫です。JavaScript の基本（変数と関数）がわかれば、ついてこられる内容です。", answeredAt: ago(60 * 20), createdAt: ago(60 * 24) },
+    { id: id(), eventId: "1", userId: "3", body: "当日、電源はありますか？", answer: null, answeredAt: null, createdAt: ago(90) },
+    { id: id(), eventId: "3", userId: "1", body: "TypeScript の経験は半年ほどですが、難しすぎないでしょうか？", answer: null, answeredAt: null, createdAt: ago(60 * 5) },
+  );
+  n("QUESTION_POSTED", "1", "3", 90, false);
+
+  // お知らせ：TypeScript 型パズル(山田さんが申し込み中)と、React 入門(山田さんが主催)
+  db.announcements.push(
+    { id: id(), eventId: "3", title: "当日の持ち物について", body: "ノートパソコンと、TypeScript Playground を開けるブラウザをお持ちください。\n会場の Wi-Fi はあります。", recipientCount: 17, createdAt: ago(60 * 3) },
+    { id: id(), eventId: "1", title: "会場の入り方", body: "ビルの正面玄関は閉まっているため、裏の通用口からお入りください。受付は 5F です。", recipientCount: 18, createdAt: ago(60 * 30) },
+  );
+  n("ANNOUNCEMENT", "3", null, 60 * 3, false);
+
+  // 問い合わせ：山田さんの(運営が返信済み)、佐藤さんの(未対応)、ほかの人の(完了)
+  const inq1 = id();
+  db.inquiries.push(
+    { id: inq1, userId: "1", category: "BUG", subject: "カレンダーで週の表示が崩れる", body: "スマートフォンで週の表示にすると、イベントの名前が重なって読めません。\n機種は iPhone、ブラウザは Safari です。", status: "IN_PROGRESS", authorReadAt: ago(60 * 10), createdAt: ago(60 * 12) },
+    { id: id(), userId: "2", category: "REQUEST", subject: "イベントに画像を付けたい", body: "一覧で目立たせたいので、イベントに画像を1枚付けられるとうれしいです。", status: "OPEN", authorReadAt: ago(60 * 2), createdAt: ago(60 * 2) },
+    { id: id(), userId: "105", category: "OTHER", subject: "表示名を変えたい", body: "表示名はどこで変えられますか？", status: "CLOSED", authorReadAt: ago(60 * 40), createdAt: ago(60 * 48) },
+  );
+  db.inquiryReplies.push(
+    { id: id(), inquiryId: inq1, userId: "4", fromOperator: true, body: "お知らせありがとうございます。同じ状態になることを確かめました。スマートフォンでは、週の表示の代わりに日ごとの一覧にするよう直します。", createdAt: ago(60 * 6) },
+  );
+  db.inquiryReplies.push(
+    { id: id(), inquiryId: db.inquiries[2].id, userId: "4", fromOperator: true, body: "右上のメニューの「プロフィール」から「編集」で変えられます。", createdAt: ago(60 * 45) },
+  );
+  db.notifications.push({ id: id(), userId: "1", eventId: null, inquiryId: inq1, type: "INQUIRY_REPLIED", actorId: null, eventTitle: null, readAt: null, createdAt: ago(60 * 6) });
+
+  // アンケート：Git 入門(前回。主催 山田さん)に、参加した人の回答。年末 LT 大会は山田さんが送信済み
+  const comments = ["とてもわかりやすかったです。", null, "演習の時間がもう少しほしかったです。", "次回も参加したいです！", null, "資料が丁寧でした。"];
+  const ratings = [5, 4, 3, 5, 4, 5];
+  const attendees = db.registrations.filter((r) => r.eventId === "26" && r.status === "REGISTERED").slice(0, ratings.length);
+  attendees.forEach((r, k) =>
+    db.feedbacks.push({ id: id(), eventId: "26", userId: r.userId, rating: ratings[k], comment: comments[k], createdAt: ago(60 * 24 * (6 - k * 0.5)) }),
+  );
+  db.feedbacks.push({ id: id(), eventId: "28", userId: "1", rating: 4, comment: "LT の時間配分がちょうどよかったです。", createdAt: ago(60 * 24 * 12) });
   return db;
 }

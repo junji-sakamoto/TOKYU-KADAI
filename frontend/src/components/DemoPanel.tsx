@@ -3,7 +3,9 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../api";
 import { useMe } from "../auth/use-me";
+import { HINT } from "../lib/button-hints";
 import { useToast } from "./toast-context";
+import { Tooltip } from "./Tooltip";
 
 /**
  * 試作のためだけの操作盤。本番には出さない(段階0で、ダミーと一緒に外す)。
@@ -73,13 +75,15 @@ export function DemoPanel() {
           </button>
         </section>
       ) : (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="rounded-full border-2 border-dashed border-amber-500 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 shadow"
-        >
-          デモ
-        </button>
+        <Tooltip text={HINT.demo} align="start">
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="rounded-full border-2 border-dashed border-amber-500 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 shadow"
+          >
+            デモ
+          </button>
+        </Tooltip>
       )}
     </div>
   );

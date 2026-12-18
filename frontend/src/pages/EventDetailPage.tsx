@@ -6,7 +6,10 @@ import { useEvent } from "../api/queries";
 import { ApiError, errorMessage, type EventItem } from "../api/types";
 import { BackLink } from "../components/BackLink";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { AnnouncementsSection, QuestionsSection } from "../components/EventCommunication";
 import { AvailabilityBadge } from "../components/EventCard";
+import { Tooltip } from "../components/Tooltip";
+import { HINT, withReason } from "../lib/button-hints";
 import { QueryPending } from "../components/QueryPending";
 import { useToast } from "../components/toast-context";
 import { UNAVAILABLE_REASON } from "../lib/availability";
@@ -15,7 +18,7 @@ import { NotFoundPage } from "./NotFoundPage";
 
 type Dialog = "register" | "cancelRegistration" | "publish" | "cancelEvent" | "delete" | null;
 
-/** S-4 イベントの詳細(F-12〜F-15、F-18、F-30、F-31、F-35) */
+/** S-4 イベントの詳細(F-12〜F-15、F-18、F-30、F-31、F-35。お知らせと質問の欄は F-80、F-81) */
 export function EventDetailPage() {
   const { id = "" } = useParams();
   const query = useEvent(id);
@@ -50,7 +53,7 @@ function EventDetail({ event }: { event: EventItem }) {
 
   return (
     <main>
-      <title>{`${event.title} | イベント予約`}</title>
+      <title>{`${event.title} | イベント予約管理`}</title>
       <BackLink />
       <article className="card mt-2 p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -116,23 +119,38 @@ function EventDetail({ event }: { event: EventItem }) {
           ) : event.isRegistered && !started && event.status !== "CANCELED" ? (
             <div>
               <p className="mb-3 text-sm font-medium text-emerald-700">✓ 申し込み済みです</p>
-              <button type="button" onClick={() => setDialog("cancelRegistration")} className="btn-secondary">
-                キャンセルする
-              </button>
+              <Tooltip text={HINT.cancelRegistration}>
+                <button type="button" onClick={() => setDialog("cancelRegistration")} className="btn-secondary">
+                  キャンセルする
+                </button>
+              </Tooltip>
             </div>
           ) : event.isRegistered && event.status === "CANCELED" ? (
             <p className="text-sm font-medium">申し込んでいましたが、このイベントは中止になりました。</p>
+          ) : event.feedback === "CAN_SEND" ? (
+            <div>
+              <p className="mb-3 text-sm">参加ありがとうございました。感想を主催者に送れます（終了から30日まで）。</p>
+              <Tooltip text={HINT.feedback}>
+                <Link to={`/events/${event.id}/feedback`} className="btn-primary">
+                  アンケートに答える
+                </Link>
+              </Tooltip>
+            </div>
+          ) : event.feedback === "SENT" ? (
+            <p className="text-sm font-medium text-emerald-700">✓ アンケートは送信済みです</p>
           ) : (
             <div>
-              <button
-                type="button"
-                disabled={Boolean(reason)}
-                aria-describedby={reason ? "register-reason" : undefined}
-                onClick={() => setDialog("register")}
-                className="btn-primary w-full px-8 sm:w-auto"
-              >
-                申し込む
-              </button>
+              <Tooltip text={withReason(HINT.register, reason)} className="w-full sm:w-auto">
+                <button
+                  type="button"
+                  disabled={Boolean(reason)}
+                  aria-describedby={reason ? "register-reason" : undefined}
+                  onClick={() => setDialog("register")}
+                  className="btn-primary w-full px-8 sm:w-auto"
+                >
+                  申し込む
+                </button>
+              </Tooltip>
               {reason && (
                 <p id="register-reason" className="mt-2 text-sm text-slate-600">
                   {reason}
@@ -142,6 +160,9 @@ function EventDetail({ event }: { event: EventItem }) {
           )}
         </div>
       </article>
+
+      <AnnouncementsSection event={event} />
+      <QuestionsSection event={event} />
 
       {dialog === "register" && (
         <ConfirmDialog
@@ -207,43 +228,57 @@ function OrganizerActions({ event, started, onOpen }: { event: EventItem; starte
   if (event.status === "DRAFT") {
     return (
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => onOpen("publish")} className="btn-primary">
-          公開する
-        </button>
-        <Link to={`/events/${event.id}/edit`} className="btn-secondary">
-          直す
-        </Link>
-        <button type="button" onClick={() => onOpen("delete")} className="btn-secondary text-red-700">
-          削除
-        </button>
+        <Tooltip text={HINT.publish}>
+          <button type="button" onClick={() => onOpen("publish")} className="btn-primary">
+            公開する
+          </button>
+        </Tooltip>
+        <Tooltip text={HINT.editEvent}>
+          <Link to={`/events/${event.id}/edit`} className="btn-secondary">
+            直す
+          </Link>
+        </Tooltip>
+        <Tooltip text={HINT.deleteEvent}>
+          <button type="button" onClick={() => onOpen("delete")} className="btn-secondary text-red-700">
+            削除
+          </button>
+        </Tooltip>
       </div>
     );
   }
   const stats = (
-    <Link to={`/me/events/${event.id}`} className="btn-secondary">
-      参加者と数字
-    </Link>
+    <Tooltip text={HINT.stats}>
+      <Link to={`/me/events/${event.id}`} className="btn-secondary">
+        参加者と数字
+      </Link>
+    </Tooltip>
   );
   if (started || event.status === "CANCELED") return <div className="flex flex-wrap gap-2">{stats}</div>;
   return (
     <div>
       <div className="flex flex-wrap gap-2">
-        <Link to={`/events/${event.id}/edit`} className="btn-primary">
-          直す
-        </Link>
+        <Tooltip text={HINT.editEvent}>
+          <Link to={`/events/${event.id}/edit`} className="btn-primary">
+            直す
+          </Link>
+        </Tooltip>
         {stats}
-        <button type="button" onClick={() => onOpen("cancelEvent")} className="btn-secondary text-red-700">
-          中止する
-        </button>
-        <button
-          type="button"
-          disabled={hasRegistrations}
-          aria-describedby={hasRegistrations ? "delete-reason" : undefined}
-          onClick={() => onOpen("delete")}
-          className="btn-secondary text-red-700"
-        >
-          削除
-        </button>
+        <Tooltip text={HINT.cancelEvent}>
+          <button type="button" onClick={() => onOpen("cancelEvent")} className="btn-secondary text-red-700">
+            中止する
+          </button>
+        </Tooltip>
+        <Tooltip text={withReason(HINT.deleteEvent, hasRegistrations ? "申し込みがあるので削除できません。中止にしてください" : null)}>
+          <button
+            type="button"
+            disabled={hasRegistrations}
+            aria-describedby={hasRegistrations ? "delete-reason" : undefined}
+            onClick={() => onOpen("delete")}
+            className="btn-secondary text-red-700"
+          >
+            削除
+          </button>
+        </Tooltip>
       </div>
       {hasRegistrations && (
         <p id="delete-reason" className="mt-2 text-sm text-slate-600">

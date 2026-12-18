@@ -41,7 +41,7 @@ export function GuestOnly() {
     <main className="flex min-h-dvh items-center justify-center bg-slate-100 px-4 py-12">
       <div className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-6 sm:p-8">
         <p className="text-center text-xl font-bold">
-          <span aria-hidden="true">📅 </span>イベント予約
+          <span aria-hidden="true">📅 </span>イベント予約管理
         </p>
         <Outlet />
       </div>

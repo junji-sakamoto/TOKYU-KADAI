@@ -3,19 +3,22 @@ import { Link, useParams } from "react-router";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../api";
 import { useEvent } from "../api/queries";
-import { ApiError, errorMessage, type Participant } from "../api/types";
+import { ApiError, errorMessage, type FeedbackSummary, type Participant } from "../api/types";
 import { BackLink } from "../components/BackLink";
 import { QueryPending } from "../components/QueryPending";
+import { Tooltip as ButtonTip } from "../components/Tooltip";
+import { HINT } from "../lib/button-hints";
 import { useToast } from "../components/toast-context";
 import { formatRange, formatShort } from "../lib/datetime";
 import { NotFoundPage } from "./NotFoundPage";
 
-/** S-8 参加者と数字(F-41〜F-43)。主催者だけが見られる */
+/** S-8 参加者と数字(F-41〜F-43)。終わったイベントにはアンケートの欄(F-83)。主催者だけが見られる */
 export default function EventStatsPage() {
   const { id = "" } = useParams();
   const event = useEvent(id);
   const participants = useQuery({ queryKey: ["organizer", "participants", id], queryFn: () => api.organizer.participants(id) });
   const stats = useQuery({ queryKey: ["organizer", "stats", id], queryFn: () => api.organizer.stats(id) });
+  const feedback = useQuery({ queryKey: ["organizer", "feedback", id], queryFn: () => api.feedback.summary(id) });
   const toast = useToast();
 
   const error = event.error ?? participants.error ?? stats.error;
@@ -24,7 +27,7 @@ export default function EventStatsPage() {
     return (
       <main>
         <BackLink />
-        <p role="alert" className="card mt-4 p-8 text-center">この操作は主催者だけができます</p>
+        <p role="alert" className="card mt-4 p-8 text-center">{errorMessage(error)}</p>
       </main>
     );
   }
@@ -50,7 +53,7 @@ export default function EventStatsPage() {
 
   return (
     <main>
-      <title>{`参加者と数字：${e.title} | イベント予約`}</title>
+      <title>{`参加者と数字：${e.title} | イベント予約管理`}</title>
       <BackLink />
       <h1 className="mt-2 text-2xl font-bold">
         <Link to={`/events/${e.id}`} className="hover:underline">
@@ -117,9 +120,11 @@ export default function EventStatsPage() {
           <h2 id="participants" className="font-bold">
             参加者（{p.registered.length}人）
           </h2>
-          <button type="button" onClick={downloadCsv} className="btn-secondary">
-            CSV で書き出す
-          </button>
+          <ButtonTip text={HINT.csv} align="end">
+            <button type="button" onClick={downloadCsv} className="btn-secondary">
+              CSV で書き出す
+            </button>
+          </ButtonTip>
         </div>
         {p.registered.length === 0 ? (
           <p className="mt-3 text-sm text-slate-600">まだ申し込みはありません</p>
@@ -133,7 +138,75 @@ export default function EventStatsPage() {
           </>
         )}
       </section>
+
+      {e.availability === "ENDED" && feedback.data && <FeedbackSection summary={feedback.data} />}
     </main>
+  );
+}
+
+/** アンケートの欄(画面設計 16.5)。誰が書いたかは出さない */
+function FeedbackSection({ summary: f }: { summary: FeedbackSummary }) {
+  const bars = (["5", "4", "3", "2", "1"] as const).map((k) => ({ star: k, count: f.distribution[k] }));
+  return (
+    <section aria-labelledby="feedback" className="card mt-4 p-4">
+      <h2 id="feedback" className="font-bold">
+        アンケート
+      </h2>
+      {f.count === 0 ? (
+        <p className="mt-3 text-sm text-slate-600">まだアンケートの回答はありません</p>
+      ) : (
+        <>
+          <p className="mt-2 text-2xl font-bold">
+            <span aria-hidden="true" className="text-amber-500">★ </span>
+            {f.average?.toFixed(1)}
+            <span className="ml-2 text-sm font-normal text-slate-600">（{f.count}件）</span>
+          </p>
+          <div className="mt-3 h-40" aria-hidden="true">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={bars} layout="vertical">
+                <XAxis type="number" allowDecimals={false} fontSize={12} />
+                <YAxis type="category" dataKey="star" fontSize={12} width={32} tickFormatter={(v) => `★${v}`} />
+                <Tooltip formatter={(v) => [`${v}件`, "回答"]} />
+                <Bar dataKey="count" fill="#f59e0b" radius={[0, 3, 3, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <details className="mt-2 text-sm">
+            <summary className="cursor-pointer text-slate-600">表で見る</summary>
+            <table className="mt-2 w-full max-w-xs text-left">
+              <thead>
+                <tr>
+                  <th className="py-1 font-medium">星</th>
+                  <th className="py-1 text-right font-medium">件数</th>
+                </tr>
+              </thead>
+              <tbody>
+                {bars.map((b) => (
+                  <tr key={b.star} className="border-t border-slate-100">
+                    <td className="py-1">{b.star}</td>
+                    <td className="py-1 text-right">{b.count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+          <h3 className="mt-4 font-bold">感想</h3>
+          <ul className="mt-2 space-y-2">
+            {f.items
+              .filter((c) => c.comment)
+              .map((c) => (
+                <li key={c.id} className="rounded border border-slate-200 p-2 text-sm">
+                  <span className="text-amber-600" aria-label={`星 ${c.rating}`}>
+                    {"★".repeat(c.rating)}
+                  </span>
+                  <span className="ml-2 text-xs text-slate-500">{formatShort(c.createdAt)}</span>
+                  <p className="mt-1 whitespace-pre-wrap break-words">{c.comment}</p>
+                </li>
+              ))}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }
 

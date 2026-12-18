@@ -1,9 +1,9 @@
-// 画面からサーバーを呼ぶ関数(機能定義書 01〜07 の 7章の窓口)。
+// 画面からサーバーを呼ぶ関数(機能定義書 01〜08 の 7章の窓口)。
 // 試作では、ブラウザの中のダミー(src/mock)を呼ぶ。少し待ってから返し、読み込み中の表示も確かめられるようにする。
 // 段階0以降は、関数の中身だけを fetch に替える。画面の側は変えない
 import { server, subscribeNotifications } from "../mock/server";
 import { participantsCsv } from "../lib/csv";
-import type { EventInput, EventQuery, MyEventsTab } from "./types";
+import type { EventInput, EventQuery, InquiryCategory, InquiryStatus, MyEventsTab } from "./types";
 
 const DELAY_MS = 250;
 
@@ -67,5 +67,31 @@ export const api = {
     subscribe: subscribeNotifications,
   },
   calendar: (from: string, to: string, scope: "all" | "mine") => call(() => server.calendar(from, to, scope)),
+  // 08 やり取り
+  questions: {
+    list: (eventId: string) => call(() => server.questions(eventId)),
+    ask: (eventId: string, body: string) => call(() => server.askQuestion(eventId, body)),
+    answer: (questionId: string, answer: string) => call(() => server.answerQuestion(questionId, answer)),
+    remove: (questionId: string) => call(() => server.deleteQuestion(questionId)),
+  },
+  announcements: {
+    list: (eventId: string) => call(() => server.announcements(eventId)),
+    recipientCount: (eventId: string) => call(() => server.recipientCount(eventId)),
+    send: (eventId: string, v: { title: string; body: string }) => call(() => server.sendAnnouncement(eventId, v)),
+  },
+  inquiries: {
+    mine: (cursor?: string | null) => call(() => server.myInquiries(cursor)),
+    create: (v: { category: InquiryCategory; subject: string; body: string }) => call(() => server.createInquiry(v)),
+    get: (id: string) => call(() => server.getInquiry(id)),
+    reply: (id: string, body: string) => call(() => server.replyInquiry(id, body)),
+  },
+  operator: {
+    inquiries: (status: InquiryStatus, cursor?: string | null) => call(() => server.operatorInquiries(status, cursor)),
+    setStatus: (id: string, status: InquiryStatus) => call(() => server.setInquiryStatus(id, status)),
+  },
+  feedback: {
+    send: (eventId: string, v: { rating: number; comment: string }) => call(() => server.sendFeedback(eventId, v)),
+    summary: (eventId: string) => call(() => server.feedbackSummary(eventId)),
+  },
   demo: server.demo,
 };
