@@ -1,0 +1,70 @@
+# 自動の点検：書き方、型、テスト、結合テスト、組み立て、E2E。仕組みは docs/自動チェック.md
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# 続けてプッシュされたら、古い点検を止めて最新だけを流す
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # この名前は、main の保護で必須のチェックに指定する。変えるとマージできなくなる
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # データベースは用意しない。結合テストと E2E は、Testcontainers が使い捨ての PostgreSQL を Docker で立ち上げる
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.13.0
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: "backend: 準備"
+        run: npm ci
+        working-directory: backend
+      - name: "backend: 書き方、型、テスト、組み立て"
+        run: npm run lint && npm run typecheck && npm test && npm run build
+        working-directory: backend
+      - name: "backend: 結合テスト（使い捨ての PostgreSQL）"
+        run: npm run test:int
+        working-directory: backend
+
+      - name: "frontend: 準備"
+        run: npm ci
+        working-directory: frontend
+      - name: "frontend: 書き方、型、テスト、組み立て"
+        run: npm run lint && npm run typecheck && npm test && npm run build
+        working-directory: frontend
+      # 本物の形（VITE_API_MODE=real）で組み立てた画面に、ダミーのデータが入っていないか
+      - name: "frontend: 本物の形の出力の確かめ"
+        run: npm run check:real-build
+        working-directory: frontend
+
+      # 本物のブラウザで、画面からサーバー・データベースまでを通して確かめる
+      - name: "E2E"
+        run: npx playwright install --with-deps --only-shell chromium && npm run test:e2e
+        working-directory: frontend
+      # 失敗の原因を調べられるよう、操作の記録を残す
+      - name: "E2E: 失敗したときの記録"
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-results
+          path: |
+            frontend/test-results/
+            frontend/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
