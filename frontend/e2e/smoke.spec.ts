@@ -1,24 +1,8 @@
 // 段階0：通しで動く(docs/テスト設計/06_E2E.md E2E-01〜05)。
-// サーバーが配る、本物の形(VITE_API_MODE=real)の画面を開く。段階0ではログインがないので、ログインの画面に移る
+// サーバーが配る、本物の形(VITE_API_MODE=real)の画面を開く。ログインしていないので、ログインの画面に移る
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
-
-/** ブラウザのコンソールのエラーと、画面の中で起きた思いがけないエラーを集める */
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  page.on("pageerror", (error) => errors.push(error.message));
-  return errors;
-}
-
-/** ログインの画面が出ていること */
-async function expectLoginPage(page: Page): Promise<void> {
-  await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("heading", { level: 1, name: "ログイン" })).toBeVisible();
-  await expect(page.getByText("画面を表示できませんでした")).toHaveCount(0);
-}
+import { expect, test } from "@playwright/test";
+import { collectErrors, expectLoginPage, signup } from "./support/helpers.ts";
 
 // E2E-01
 test("サーバーが配る画面が開く", async ({ page }) => {
@@ -40,14 +24,12 @@ test("画面の中の URL を直接開いても、画面が開く", async ({ pag
   await expectLoginPage(page);
 });
 
-// E2E-03
-test("まだ作っていない機能を呼んでも、画面は止まらない", async ({ page }) => {
+// E2E-03(段階1で書き換え：ログインが本物になったので、ログインしたあとの、まだ作っていない画面で確かめる)
+test("ログインしたあと、まだ作っていない機能(イベントの一覧)を開いても、画面は止まらない", async ({ page }) => {
   const errors = collectErrors(page);
-  await page.goto("/login");
-  await page.getByLabel("メールアドレス").fill("someone@example.com");
-  await page.getByLabel("パスワード").fill("password1234");
-  await page.getByRole("button", { name: "ログイン" }).click();
-  await expect(page.getByRole("alert")).toHaveText("この機能はまだ作っていません");
+  await signup(page);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByText("この機能はまだ作っていません").first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 

@@ -32,6 +32,7 @@ describe("新規登録", () => {
     expect(r.data?.displayName).toBe("山田");
   });
 
+  // SC-01
   it("パスワードは8〜72文字(境目)", () => {
     const p = (password: string) => signupSchema.safeParse({ ...ok, password, passwordConfirm: password }).success;
     expect(p("abc1234")).toBe(false);
@@ -63,6 +64,15 @@ describe("新規登録", () => {
     expect(r.email).toBe("メールアドレスの形式が正しくありません");
   });
 
+  // SC-01(サーバーの 03 窓口 AU-05 と同じ境目)
+  it("メールアドレスは255文字まで", () => {
+    expect(signupSchema.safeParse({ ...ok, email: `${"a".repeat(243)}@example.com` }).success).toBe(true);
+    expect(issues(signupSchema.safeParse({ ...ok, email: `${"a".repeat(244)}@example.com` })).email).toBe(
+      "メールアドレスは255文字以内で入力してください",
+    );
+  });
+
+  // SC-02(サーバーの 03 窓口 PR-02 と同じ境目)
   it("自己紹介は200文字まで", () => {
     expect(profileSchema.safeParse({ displayName: "山田", bio: "あ".repeat(200) }).success).toBe(true);
     expect(profileSchema.safeParse({ displayName: "山田", bio: "あ".repeat(201) }).success).toBe(false);

@@ -29,11 +29,53 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
+/** ログインの窓口そのもの。ここが 401 でも、出し直しはしない(終わらないくり返しを防ぐ。RF-06) */
+const AUTH_PATHS = new Set(["/auth/refresh", "/auth/login", "/auth/register", "/auth/logout"]);
+
+/** いま進んでいる出し直し。同時にいくつも期限切れになっても、出し直しは1回だけにし、みんなでこれを待つ(RF-02) */
+let refreshing: Promise<void> | null = null;
+
+/** 出し直しに失敗した(ログインが切れた)ときに呼ぶ。main.tsx が、ログインの状態を消す処理を渡す(RF-03) */
+let onSessionExpired: () => void = () => {};
+
+export function setSessionExpiredHandler(handler: () => void): void {
+  onSessionExpired = handler;
+}
+
+/** アクセストークンを出し直す。失敗したら、ログインが切れたことを知らせて、エラーを投げる */
+function refreshSession(): Promise<void> {
+  refreshing ??= send<void>("POST", "/auth/refresh")
+    .catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 401) {
+        onSessionExpired();
+        throw new ApiError(401, "TOKEN_EXPIRED", "ログインの期限が切れました。もう一度ログインしてください");
+      }
+      throw error;
+    })
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
+
 /**
  * サーバーを呼び、成功なら中身を返す。失敗なら ApiError を投げる。
- * ダミー(src/mock)が投げるものと同じ形にそろえ、画面の側を変えずに済むようにする
+ * ダミー(src/mock)が投げるものと同じ形にそろえ、画面の側を変えずに済むようにする。
+ * アクセストークンが切れていたら(401 TOKEN_EXPIRED)、1回だけ出し直して、同じ頼みを送り直す(機能定義書 01 4.2)
  */
 export async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
+  try {
+    return await send<T>(method, path, body);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.code !== "TOKEN_EXPIRED" || AUTH_PATHS.has(path)) throw error;
+  }
+  await refreshSession();
+  // 送り直しても切れていたら、そこで止める(出し直しはくり返さない。RF-04)
+  return send<T>(method, path, body);
+}
+
+/** 1回だけ送る */
+async function send<T>(method: Method, path: string, body?: unknown): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {

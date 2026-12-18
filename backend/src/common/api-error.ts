@@ -4,8 +4,14 @@ import { randomUUID } from "node:crypto";
 export type ErrorCode =
   | "VALIDATION_FAILED"
   | "BAD_REQUEST"
+  | "INVITE_CODE_INVALID"
+  | "LOGIN_FAILED"
+  | "AUTH_REQUIRED"
+  | "TOKEN_EXPIRED"
+  | "ORIGIN_NOT_ALLOWED"
   | "FORBIDDEN"
   | "NOT_FOUND"
+  | "DUPLICATE"
   | "TOO_MANY_REQUESTS"
   | "INTERNAL_ERROR"
   | "SERVICE_UNAVAILABLE";

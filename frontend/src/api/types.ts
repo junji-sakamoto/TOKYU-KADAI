@@ -188,6 +188,7 @@ export type ErrorCode =
   | "LOGIN_FAILED"
   | "AUTH_REQUIRED"
   | "TOKEN_EXPIRED"
+  | "ORIGIN_NOT_ALLOWED"
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "DUPLICATE"

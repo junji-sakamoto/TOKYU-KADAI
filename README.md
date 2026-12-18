@@ -74,7 +74,7 @@ RaiseChat の構成を土台にして、新しい課題に必要な部品を足�
 | 実行環境 | Node.js 26.13.0、npm 11.20.0、TypeScript 6.0.3 |
 | 画面 | React 19.3.1、React Router 8.5.5、TanStack Query 5.108.7、Vite 8.4.4、Tailwind CSS 4.3.5 |
 | 画面（新しく使う） | FullCalendar 7.2.0（カレンダー）、Recharts 3.11.3（グラフ）、React Hook Form 7.93.0（フォーム） |
-| サーバー | NestJS 12.7.2、Prisma 7.10.1、Socket.IO 4.8.4、@nestjs/jwt 12.0.5、zod 4.6.7 |
+| サーバー | NestJS 12.7.2、Prisma 7.10.1、Socket.IO 4.8.4、@nestjs/jwt 12.0.5、bcryptjs 3.0.3、cookie-parser 1.4.7、zod 4.6.7 |
 | サーバー（新しく使う） | Resend 6.45.0（メール）、@nestjs/throttler 6.8.0（回数の制限）、helmet 9.0.0 |
 | 日時 | date-fns 4.4.0、@date-fns/tz 1.5.0（画面とサーバーで同じものを使う） |
 | データベース | PostgreSQL 17.12（手元は Docker、本番は Supabase） |
@@ -129,7 +129,7 @@ PostgreSQL 17.12 を Docker で動かす（[docker-compose.yml](docker-compose.y
    Copy-Item .env.example .env
    ```
 
-2. `.env` を開き、「ここにパスワードを書く」の2か所を、同じパスワードに書き換える（英数字だけにすると楽）
+2. `.env` を開き、「ここにパスワードを書く」の2か所を、同じパスワードに書き換える（英数字だけにすると楽）。あわせて、新規登録の招待コード（`INVITE_CODE`）と、ログインの鍵（`JWT_SECRET`。32文字以上）を書く。鍵は、`.env.example` に書いた命令で作れる
 3. 起動する。`healthy` と出れば使える
 
    ```powershell
@@ -162,7 +162,7 @@ $env:VITE_API_MODE = "real"   # 本物のサーバーを呼ぶ。書かなけれ
 npm run dev                   # 止めるときは Ctrl + C
 ```
 
-ブラウザで http://localhost:5173 を開く（受け入れ条件 AC-0-1）。段階0では、ログインがまだないので、ログインの画面が出る。「ログイン」を押すと「この機能はまだ作っていません」と出る。
+ブラウザで http://localhost:5173 を開く（受け入れ条件 AC-0-1）。ログインの画面が出る。「新規登録」から、`.env` に書いた招待コードでアカウントを作ると、ログインした状態になる（段階1）。プロフィールを見る・直すこともできる。イベントなど、まだ作っていない機能を開くと「この機能はまだ作っていません」と出る（段階2から作る）。
 
 本番と同じ形（サーバーが画面も配る）で確かめるときは、`frontend` で `$env:VITE_API_MODE = "real"; npm run build` をしてからサーバーを起動し、http://localhost:3000 を開く。
 

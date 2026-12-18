@@ -19,7 +19,7 @@ async function main(): Promise<void> {
   const env = parseEnv(process.env);
 
   const app = await NestFactory.create<NestExpressApplication>(
-    AppModule.forRoot({ frontendDir: resolve(BACKEND_DIR, env.FRONTEND_DIR) }),
+    AppModule.forRoot({ frontendDir: resolve(BACKEND_DIR, env.FRONTEND_DIR), env }),
     { bodyParser: false, logger: createAppLogger(env.NODE_ENV) },
   );
   configureApp(app);

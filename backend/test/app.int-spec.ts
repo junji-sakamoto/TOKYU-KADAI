@@ -3,13 +3,15 @@
 import { Body, Controller, ForbiddenException, Get, NotFoundException, Post } from "@nestjs/common";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Public } from "../src/auth/public.decorator.js";
 import { TcpProxy } from "./support/tcp-proxy.js";
-import { createTestApp, FIXTURE_FRONTEND_DIR } from "./support/test-app.js";
+import { createTestApp, FIXTURE_FRONTEND_DIR, TEST_ORIGIN } from "./support/test-app.js";
 
 /** わざと SQL らしい文字を含めて投げる、思いがけないエラー（返事に出ないことを確かめる） */
 const SECRET_DETAIL = "SELECT * FROM users WHERE password = 'secret-detail'";
 
 /** テストだけで使う窓口。わざとエラーを投げて、エラーの形を確かめる */
+@Public()
 @Controller("test-errors")
 class TestErrorsController {
   @Get("boom")
@@ -137,6 +139,7 @@ describe("エラーの形", () => {
   it("読めない JSON は 400", async () => {
     const response = await request(t.server)
       .post("/api/test-errors/echo")
+      .set("Origin", TEST_ORIGIN)
       .set("Content-Type", "application/json")
       .send("{");
     expect(response.status).toBe(400);
@@ -145,7 +148,7 @@ describe("エラーの形", () => {
   });
 
   it("正しい JSON は、そのまま受け取れる", async () => {
-    const response = await request(t.server).post("/api/test-errors/echo").send({ a: 1 });
+    const response = await request(t.server).post("/api/test-errors/echo").set("Origin", TEST_ORIGIN).send({ a: 1 });
     expect(response.status).toBe(201);
     expect(response.body).toEqual({ a: 1 });
   });

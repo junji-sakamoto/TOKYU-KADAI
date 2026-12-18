@@ -1,8 +1,13 @@
 // 環境変数のチェック（docs/テスト設計/02_サービス.md 段階0、docs/非機能要件.md 4章）
 import { describe, expect, it } from "vitest";
-import { parseEnv } from "./env.js";
+import { parseDatabaseEnv, parseEnv } from "./env.js";
 
-const VALID = { DATABASE_URL: "postgresql://u:p@localhost:5432/db" };
+// 見本の値（本物の招待コードや鍵ではない）
+const VALID = {
+  DATABASE_URL: "postgresql://u:p@localhost:5432/db",
+  INVITE_CODE: "sample-invite",
+  JWT_SECRET: "x".repeat(32),
+};
 
 /** エラーの文言を取り出す */
 function errorOf(source: Record<string, string | undefined>): string {
@@ -23,26 +28,26 @@ describe("parseEnv", () => {
 
   // EV-02
   it.each([{}, { DATABASE_URL: "" }])("DATABASE_URL がないと起動しない（%o）", (source) => {
-    expect(errorOf(source)).toContain("DATABASE_URL");
+    expect(errorOf({ ...VALID, DATABASE_URL: undefined, ...source })).toContain("DATABASE_URL");
   });
 
   // EV-03
   it.each(["mysql://u:p@localhost/db", "localhost:5432", "abc"])(
     "DATABASE_URL が PostgreSQL の URL でないと起動しない（%s）",
     (url) => {
-      expect(errorOf({ DATABASE_URL: url })).toContain("DATABASE_URL");
+      expect(errorOf({ ...VALID, DATABASE_URL: url })).toContain("DATABASE_URL");
     },
   );
 
   it.each(["postgresql://u:p@localhost:5432/db", "postgres://u:p@localhost:5432/db"])(
     "postgresql:// と postgres:// は通る（%s）",
     (url) => {
-      expect(parseEnv({ DATABASE_URL: url }).DATABASE_URL).toBe(url);
+      expect(parseEnv({ ...VALID, DATABASE_URL: url }).DATABASE_URL).toBe(url);
     },
   );
 
   it("ユーザー名・パスワード・データベース名が欠けていると、直し方を知らせる", () => {
-    expect(errorOf({ DATABASE_URL: "postgresql://localhost:5432/" })).toContain(
+    expect(errorOf({ ...VALID, DATABASE_URL: "postgresql://localhost:5432/" })).toContain(
       "postgresql://ユーザー名:パスワード@接続先:5432/データベース名",
     );
   });
@@ -76,7 +81,7 @@ describe("parseEnv", () => {
 
   // EV-07
   it("エラーの文言に、値（秘密）を出さない", () => {
-    const message = errorOf({ DATABASE_URL: "mysql://user:秘密のパスワード@host/db" });
+    const message = errorOf({ ...VALID, DATABASE_URL: "mysql://user:秘密のパスワード@host/db" });
     expect(message).toContain("DATABASE_URL");
     expect(message).not.toContain("秘密のパスワード");
   });
@@ -97,5 +102,71 @@ describe("parseEnv", () => {
   // EV-10
   it("FRONTEND_DIR を書かなければ ../frontend/dist", () => {
     expect(parseEnv(VALID).FRONTEND_DIR).toBe("../frontend/dist");
+  });
+});
+
+describe("parseEnv（段階1：ログイン）", () => {
+  // EV-11
+  it.each([undefined, "", "  　"])("INVITE_CODE がない・空白だけなら起動しない（%o）。値は文言に出さない", (code) => {
+    const message = errorOf({ ...VALID, INVITE_CODE: code });
+    expect(message).toContain("INVITE_CODE");
+  });
+
+  it("INVITE_CODE の前後の空白を除き、エラーの文言には値を出さない", () => {
+    expect(parseEnv({ ...VALID, INVITE_CODE: " abc " }).INVITE_CODE).toBe("abc");
+    const message = errorOf({ ...VALID, INVITE_CODE: "秘密の招待コード", JWT_SECRET: "short" });
+    expect(message).not.toContain("秘密の招待コード");
+    expect(message).not.toContain("short");
+  });
+
+  // EV-12
+  it("JWT_SECRET は32文字以上（31文字・なしはエラー）", () => {
+    expect(parseEnv({ ...VALID, JWT_SECRET: "a".repeat(32) }).JWT_SECRET).toHaveLength(32);
+    expect(errorOf({ ...VALID, JWT_SECRET: "a".repeat(31) })).toContain("JWT_SECRET");
+    expect(errorOf({ ...VALID, JWT_SECRET: undefined })).toContain("JWT_SECRET");
+  });
+
+  // EV-13
+  it("COOKIE_SECURE は true／false だけ。書かなければ false", () => {
+    expect(parseEnv(VALID).COOKIE_SECURE).toBe(false);
+    expect(parseEnv({ ...VALID, COOKIE_SECURE: "true" }).COOKIE_SECURE).toBe(true);
+    expect(parseEnv({ ...VALID, COOKIE_SECURE: "false" }).COOKIE_SECURE).toBe(false);
+    expect(errorOf({ ...VALID, COOKIE_SECURE: "yes" })).toContain("COOKIE_SECURE");
+  });
+
+  // EV-14
+  it("ALLOWED_ORIGINS はコンマで区切った URL。書かなければ http://localhost:5173。末尾の / は取る", () => {
+    expect(parseEnv(VALID).ALLOWED_ORIGINS).toEqual(["http://localhost:5173"]);
+    expect(
+      parseEnv({ ...VALID, ALLOWED_ORIGINS: "http://localhost:5173/, https://example.com" }).ALLOWED_ORIGINS,
+    ).toEqual(["http://localhost:5173", "https://example.com"]);
+    expect(errorOf({ ...VALID, ALLOWED_ORIGINS: "localhost:5173" })).toContain("ALLOWED_ORIGINS");
+  });
+
+  // EV-15
+  it("OPERATOR_EMAILS はコンマで区切り、小文字にそろえる。書かなければ空", () => {
+    expect(parseEnv({ ...VALID, OPERATOR_EMAILS: "Ops@Example.com, b@example.com" }).OPERATOR_EMAILS).toEqual([
+      "ops@example.com",
+      "b@example.com",
+    ]);
+    expect(parseEnv(VALID).OPERATOR_EMAILS).toEqual([]);
+  });
+
+  // EV-16
+  it.each(["THROTTLE_LOGIN_LIMIT", "THROTTLE_REGISTER_LIMIT"] as const)("%s は書かなければ 10。1 は通り、0 と abc はエラー", (key) => {
+    expect(parseEnv(VALID)[key]).toBe(10);
+    expect(parseEnv({ ...VALID, [key]: "1" })[key]).toBe(1);
+    expect(errorOf({ ...VALID, [key]: "0" })).toContain(key);
+    expect(errorOf({ ...VALID, [key]: "abc" })).toContain(key);
+  });
+
+  // EV-17
+  it("ACCESS_TOKEN_TTL_SECONDS は書かなければ 900（15分）", () => {
+    expect(parseEnv(VALID).ACCESS_TOKEN_TTL_SECONDS).toBe(900);
+    expect(parseEnv({ ...VALID, ACCESS_TOKEN_TTL_SECONDS: "5" }).ACCESS_TOKEN_TTL_SECONDS).toBe(5);
+  });
+
+  it("データベースの接続先だけを確かめる関数は、ほかの値がなくても通る", () => {
+    expect(parseDatabaseEnv({ DATABASE_URL: VALID.DATABASE_URL })).toEqual({ DATABASE_URL: VALID.DATABASE_URL });
   });
 });

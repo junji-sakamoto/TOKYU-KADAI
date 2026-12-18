@@ -1,4 +1,4 @@
-// ログインしている人の確かめ(docs/テスト設計/04_画面のロジック.md AP-16)
+// ログインしている人の確かめ(docs/テスト設計/04_画面のロジック.md AP-16、AP-19)
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -23,7 +23,8 @@ beforeEach(() => {
 });
 
 describe("useMe", () => {
-  it("ログインしていない(401)ときは null", async () => {
+  // AP-19
+  it("ログインしていない(401 AUTH_REQUIRED)ときは null", async () => {
     me.mockRejectedValue(new ApiError(401, "AUTH_REQUIRED", "ログインしてください"));
     const { result } = renderUseMe();
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
