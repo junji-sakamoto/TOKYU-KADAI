@@ -41,7 +41,59 @@ const envSchema = z.object({
     .default("development"),
   // 組み立てた画面の置き場所。backend フォルダからの相対パスでもよい。index.html がなければ画面を配らない
   FRONTEND_DIR: z.string().min(1, "空にしないでください").default("../frontend/dist"),
+
+  // --- 段階1：ログイン（docs/機能定義書/01_新規登録とログイン.md） ---
+  // 新規登録の招待コード。前後の空白は除いて使う（4.1）
+  INVITE_CODE: z
+    .string()
+    .transform((value) => value.trim())
+    .pipe(z.string().min(1, "招待コードを設定してください")),
+  // アクセストークン（JWT）の署名の鍵。短い鍵は推測されやすいので、32文字以上にする（4.2）
+  JWT_SECRET: z.string().min(32, "32文字以上の推測されにくい値にしてください"),
+  // true なら Cookie に Secure を付ける（HTTPS でだけ送る）。手元は false、Render は true（4.2）
+  COOKIE_SECURE: z
+    .enum(["true", "false"], { error: "true か false にしてください" })
+    .default("false")
+    .transform((value) => value === "true"),
+  // データを変える頼みを受け付ける送り元。コンマで区切る。末尾の / は取る（4.8）
+  ALLOWED_ORIGINS: z
+    .string()
+    .default("http://localhost:5173")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((origin) => origin.trim().replace(/\/+$/, ""))
+        .filter((origin) => origin.length > 0),
+    )
+    .pipe(
+      z
+        .array(z.url({ protocol: /^https?$/, error: "http:// か https:// で始まる URL を、コンマで区切って書いてください" }))
+        .min(1, "1つ以上書いてください"),
+    ),
+  // 運営者のメールアドレス。コンマで区切る。大文字・小文字を区別しないよう、小文字にそろえる（非機能要件 6章）
+  OPERATOR_EMAILS: z
+    .string()
+    .default("")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((email) => email.trim().toLowerCase())
+        .filter((email) => email.length > 0),
+    ),
+  // 回数の制限の上限（4.3）。ログインは1分あたり、新規登録は1時間あたり
+  THROTTLE_LOGIN_LIMIT: positiveInt().default(10),
+  THROTTLE_REGISTER_LIMIT: positiveInt().default(10),
+  // アクセストークンの期限（秒）。ふだんは15分。E2E でだけ短くする（4.2）
+  ACCESS_TOKEN_TTL_SECONDS: positiveInt().default(900),
 });
+
+/** 1以上の整数 */
+function positiveInt() {
+  return z.coerce
+    .number({ error: "1以上の整数にしてください" })
+    .int("1以上の整数にしてください")
+    .min(1, "1以上の整数にしてください");
+}
 
 export type Env = z.infer<typeof envSchema>;
 
@@ -50,11 +102,22 @@ export type Env = z.infer<typeof envSchema>;
  * 値そのものは秘密のことがあるので、エラーの文言には項目の名前と直し方だけを書く。
  */
 export function parseEnv(source: Record<string, string | undefined>): Env {
+  return parseWith(envSchema, source);
+}
+
+const databaseEnvSchema = envSchema.pick({ DATABASE_URL: true });
+
+/** データベースの接続先だけを確かめる（PrismaService が使う。ほかの値がなくても、表を作る・テストで読み書きするのに使える） */
+export function parseDatabaseEnv(source: Record<string, string | undefined>): z.infer<typeof databaseEnvSchema> {
+  return parseWith(databaseEnvSchema, source);
+}
+
+function parseWith<T extends z.ZodType>(schema: T, source: Record<string, string | undefined>): z.infer<T> {
   // 空の値は、書かなかったのと同じに扱う（.env で「PORT=」とだけ書いたときなど）
   const cleaned = Object.fromEntries(
     Object.entries(source).filter(([, value]) => value !== undefined && value !== ""),
   );
-  const result = envSchema.safeParse(cleaned);
+  const result = schema.safeParse(cleaned);
   if (!result.success) {
     const details = result.error.issues
       .map((issue) => `- ${issue.path.join(".")}: ${issue.message}`)

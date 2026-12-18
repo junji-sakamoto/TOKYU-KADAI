@@ -1,4 +1,5 @@
 import { Controller, Get, Logger } from "@nestjs/common";
+import { Public } from "../auth/public.decorator.js";
 import { ApiError } from "../common/api-error.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 
@@ -12,6 +13,7 @@ export class HealthController {
 
   constructor(private readonly prisma: PrismaService) {}
 
+  @Public()
   @Get()
   async check(): Promise<{ status: "ok" }> {
     try {

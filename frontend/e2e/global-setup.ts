@@ -6,7 +6,7 @@
 import { type ChildProcess, execFileSync, execSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
-import { E2E_BASE_URL, E2E_PORT } from "./support/constants.ts";
+import { E2E_ACCESS_TOKEN_TTL_SECONDS, E2E_BASE_URL, E2E_INVITE_CODE, E2E_PORT } from "./support/constants.ts";
 
 /** 手元の docker-compose.yml と同じ版(docs/技術スタック.md 7.1) */
 const POSTGRES_IMAGE = "postgres:17.12-alpine";
@@ -40,6 +40,16 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       HOST: "127.0.0.1",
       PORT: String(E2E_PORT),
       FRONTEND_DIR: OUT_DIR,
+      // ログイン(段階1)。どれも E2E だけの見本の値
+      INVITE_CODE: E2E_INVITE_CODE,
+      JWT_SECRET: "e2e-jwt-secret-0123456789abcdefghijkl",
+      // 画面はこのサーバーから配るので、送り元はこのサーバーの番地
+      ALLOWED_ORIGINS: E2E_BASE_URL,
+      COOKIE_SECURE: "false",
+      ACCESS_TOKEN_TTL_SECONDS: String(E2E_ACCESS_TOKEN_TTL_SECONDS),
+      // テストごとに登録するので、回数の制限にかからないよう大きくする(制限そのものは窓口のテストで確かめる)
+      THROTTLE_LOGIN_LIMIT: "1000",
+      THROTTLE_REGISTER_LIMIT: "1000",
     };
 
     execFileSync(process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"], {

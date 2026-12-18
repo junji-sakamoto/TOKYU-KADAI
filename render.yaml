@@ -32,4 +32,17 @@ services:
       # 値は Render の画面で入れる（Supabase の接続先）。ここには書かない
       - key: DATABASE_URL
         sync: false
-      # ほかの値（招待コード、JWT の鍵、Resend のキー、OPERATOR_EMAILS など）は、それを使う段階で足す
+      # ログイン（段階1）。秘密の値は Render の画面で入れる
+      - key: INVITE_CODE
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      # 公開した URL（https://…）。公開する段階9で、Render の画面で入れる
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: OPERATOR_EMAILS
+        sync: false
+      # HTTPS でだけ Cookie を送る
+      - key: COOKIE_SECURE
+        value: "true"
+      # ほかの値（Resend のキーなど）は、それを使う段階で足す

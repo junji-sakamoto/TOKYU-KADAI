@@ -3,7 +3,11 @@ import { join } from "node:path";
 import { type DynamicModule, Module } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 import { ServeStaticModule } from "@nestjs/serve-static";
+import { AuthModule } from "./auth/auth.module.js";
 import { ApiErrorFilter } from "./common/api-error.filter.js";
+import { EnvModule } from "./common/env.module.js";
+import type { Env } from "./common/env.js";
+import { UsersModule } from "./users/users.module.js";
 import { HealthController } from "./health/health.controller.js";
 import { PrismaModule } from "./prisma/prisma.module.js";
 
@@ -31,11 +35,20 @@ function frontendModule(frontendDir: string): DynamicModule[] {
 
 @Module({})
 export class AppModule {
-  /** @param options.frontendDir 組み立てた画面の置き場所（環境変数 FRONTEND_DIR） */
-  static forRoot(options: { frontendDir: string }): DynamicModule {
+  /**
+   * @param options.frontendDir 組み立てた画面の置き場所（環境変数 FRONTEND_DIR）
+   * @param options.env 確かめ済みの環境変数（env.ts）
+   */
+  static forRoot(options: { frontendDir: string; env: Env }): DynamicModule {
     return {
       module: AppModule,
-      imports: [PrismaModule, ...frontendModule(options.frontendDir)],
+      imports: [
+        EnvModule.forRoot(options.env),
+        PrismaModule,
+        AuthModule,
+        UsersModule,
+        ...frontendModule(options.frontendDir),
+      ],
       controllers: [HealthController],
       providers: [{ provide: APP_FILTER, useClass: ApiErrorFilter }],
     };

@@ -49,10 +49,15 @@ function UserMenu({ name, id, isOperator }: { name: string; id: string; isOperat
     return () => document.removeEventListener("click", close);
   }, []);
   const logout = async () => {
-    await api.auth.logout();
-    queryClient.clear();
-    queryClient.setQueryData(ME_KEY, null);
-    navigate("/login");
+    try {
+      await api.auth.logout();
+    } catch {
+      // サーバーにつながらなくても、画面ではログアウトした状態にする(ログインしたままに見せない。UI-11)
+    } finally {
+      queryClient.clear();
+      queryClient.setQueryData(ME_KEY, null);
+      navigate("/login", { replace: true });
+    }
   };
   return (
     <div ref={ref} className="relative">

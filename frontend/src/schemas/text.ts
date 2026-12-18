@@ -7,7 +7,10 @@ export function countChars(value: string): number {
   return n;
 }
 
-/** 前後の空白(全角の空白と改行も)を除く */
+/**
+ * 前後の空白(全角の空白と改行も)を除く。String.prototype.trim は全角の空白(U+3000)も除く。
+ * 正規表現で書くと、空白をたくさん並べた入力で時間がかかることがある(CodeQL の js/polynomial-redos)
+ */
 export function trimAll(value: string): string {
-  return value.replace(/^[\s　]+|[\s　]+$/g, "");
+  return value.trim();
 }
