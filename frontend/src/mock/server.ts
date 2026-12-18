@@ -1,7 +1,14 @@
-// 試作のサーバーの代わり。機能定義書 01〜07 の決まり(判定の順番、エラーの code、返す形)で動く。
+// 試作のサーバーの代わり。機能定義書 01〜08 の決まり(判定の順番、エラーの code、返す形)で動く。
 // データはブラウザのメモリだけに持つので、再読み込みすると最初に戻る
 import {
   ApiError,
+  type Announcement,
+  type FeedbackSummary,
+  type Inquiry,
+  type InquiryCategory,
+  type InquiryDetail,
+  type InquiryStatus,
+  type Question,
   type CalendarItem,
   type EventInput,
   type EventItem,
@@ -19,7 +26,7 @@ import { computeAvailability } from "../lib/availability";
 import { jstDateKey, jstDateRangeToUtc, toIsoUtc, toJst } from "../lib/datetime";
 import { addDays } from "date-fns";
 import { normalizeTag } from "../schemas/event";
-import { createSeed, DEMO_INVITE_CODE, type Db, type EventRow, type RegistrationRow } from "./seed";
+import { createSeed, DEMO_INVITE_CODE, DEMO_OPERATOR_EMAILS, type Db, type EventRow, type InquiryRow, type RegistrationRow } from "./seed";
 
 const PAGE = 20;
 let db: Db = createSeed();
@@ -47,19 +54,19 @@ export function subscribeNotifications(listener: Listener): () => void {
 
 function notify(userId: string, eventId: string, type: NotificationType, actorId: string | null = null) {
   const ev = db.events.find((e) => e.id === eventId)!;
-  const row = {
-    id: String(db.seq++),
-    userId,
-    eventId,
-    type,
-    actorId,
-    eventTitle: ev.title,
-    readAt: null,
-    createdAt: new Date().toISOString(),
-  };
+  push({ userId, eventId, inquiryId: null, type, actorId, eventTitle: ev.title });
+}
+
+/** 問い合わせへの返信の通知(機能定義書 06 7章。event は null) */
+function notifyInquiry(userId: string, inquiryId: string) {
+  push({ userId, eventId: null, inquiryId, type: "INQUIRY_REPLIED", actorId: null, eventTitle: null });
+}
+
+function push(v: Omit<Db["notifications"][number], "id" | "readAt" | "createdAt">) {
+  const row = { ...v, id: String(db.seq++), readAt: null, createdAt: new Date().toISOString() };
   db.notifications.push(row);
   // COMMIT のあとで、受け取る人が画面を開いていれば送る
-  if (userId === currentUserId()) {
+  if (v.userId === currentUserId()) {
     const item = toNotification(row);
     const count = unreadCount();
     queueMicrotask(() => listeners.forEach((l) => l(item, count)));
@@ -110,14 +117,29 @@ function toEvent(e: EventRow, viewerId: string | null, full = true): EventItem {
     isOrganizer,
     isRegistered: registered,
     createdAt: e.createdAt,
+    questionCount: db.questions.filter((q) => q.eventId === e.id).length,
+    canAnnounce: isOrganizer && e.status === "PUBLISHED" && !ended(e),
+    feedback: feedbackState(e, viewerId),
   };
+}
+
+/** アンケートを送れるか(機能定義書 08 4.4) */
+const FEEDBACK_DAYS = 30;
+function feedbackOpen(e: EventRow) {
+  return e.status === "PUBLISHED" && ended(e) && now() < Date.parse(e.endsAt) + FEEDBACK_DAYS * 86_400_000;
+}
+function feedbackState(e: EventRow, viewerId: string | null): EventItem["feedback"] {
+  if (!viewerId || e.organizerId === viewerId || !isRegistered(e.id, viewerId)) return null;
+  if (db.feedbacks.some((f) => f.eventId === e.id && f.userId === viewerId)) return "SENT";
+  return feedbackOpen(e) ? "CAN_SEND" : null;
 }
 
 function toNotification(n: Db["notifications"][number]): NotificationItem {
   return {
     id: n.id,
     type: n.type,
-    event: { id: n.eventId, title: n.eventTitle },
+    event: n.eventId ? { id: n.eventId, title: n.eventTitle ?? "" } : null,
+    inquiry: n.inquiryId ? { id: n.inquiryId, subject: db.inquiries.find((i) => i.id === n.inquiryId)?.subject ?? "" } : null,
     actor: n.actorId ? user(n.actorId) : null,
     read: n.readAt !== null,
     createdAt: n.createdAt,
@@ -140,6 +162,46 @@ function findOwn(id: string, viewerId: string): EventRow {
   return e;
 }
 
+/** 運営者か。大文字・小文字を区別せずに比べる(非機能要件 6章)。頼みのたびに判定する */
+function isOperator(userId: string | null): boolean {
+  const u = db.users.find((x) => x.id === userId);
+  return Boolean(u && DEMO_OPERATOR_EMAILS.some((m) => m.toLowerCase() === u.email.toLowerCase()));
+}
+function requireOperator(): string {
+  const id = requireUser();
+  if (!isOperator(id)) throw new ApiError(403, "FORBIDDEN", "この操作は運営者だけができます");
+  return id;
+}
+
+/** 本人か運営者だけが見られる問い合わせ。ほかの人には「見つかりません」(機能定義書 08 4.3) */
+function findInquiry(id: string, viewerId: string): InquiryRow {
+  const i = db.inquiries.find((x) => x.id === id);
+  if (!i || (i.userId !== viewerId && !isOperator(viewerId))) throw new ApiError(404, "NOT_FOUND", "見つかりません");
+  return i;
+}
+
+function toInquiry(i: InquiryRow): Inquiry {
+  const replies = db.inquiryReplies.filter((r) => r.inquiryId === i.id);
+  const last = replies.at(-1)?.createdAt ?? null;
+  return {
+    id: i.id,
+    category: i.category,
+    subject: i.subject,
+    body: i.body,
+    status: i.status,
+    author: user(i.userId),
+    hasNewReply: replies.some((r) => r.fromOperator && r.createdAt > i.authorReadAt),
+    createdAt: i.createdAt,
+    lastReplyAt: last,
+  };
+}
+
+/** 書けるのは、公開中で終わる前のイベントだけ(質問・お知らせ。機能定義書 08 4.1、4.2) */
+function requireOpen(e: EventRow) {
+  if (e.status !== "PUBLISHED" || ended(e))
+    throw new ApiError(409, "EVENT_NOT_OPEN", "このイベントは終わったか中止になったため、送れません");
+}
+
 const now = () => Date.now();
 const started = (e: EventRow) => Date.parse(e.startsAt) <= now();
 const ended = (e: EventRow) => Date.parse(e.endsAt) <= now();
@@ -148,7 +210,7 @@ const ended = (e: EventRow) => Date.parse(e.endsAt) <= now();
 
 function toMe(id: string): Me {
   const u = db.users.find((x) => x.id === id)!;
-  return { id: u.id, displayName: u.displayName, bio: u.bio, email: u.email };
+  return { id: u.id, displayName: u.displayName, bio: u.bio, email: u.email, isOperator: isOperator(u.id) };
 }
 
 export const server = {
@@ -316,6 +378,9 @@ export const server = {
     db.events = db.events.filter((x) => x !== e);
     db.registrations = db.registrations.filter((r) => r.eventId !== id);
     db.notifications = db.notifications.filter((n) => n.eventId !== id);
+    db.questions = db.questions.filter((q) => q.eventId !== id);
+    db.announcements = db.announcements.filter((a) => a.eventId !== id);
+    db.feedbacks = db.feedbacks.filter((f) => f.eventId !== id);
   },
 
   // ---- 04 申し込み ----
@@ -450,6 +515,166 @@ export const server = {
         role: e.organizerId === viewer ? "ORGANIZER" : isRegistered(e.id, viewer) ? "REGISTERED" : "NONE",
       }));
     return { items: items.slice(0, 500), truncated: items.length > 500 };
+  },
+
+  // ---- 08 やり取り ----
+
+  questions(eventId: string): Question[] {
+    const viewer = requireUser();
+    const e = findVisible(eventId, viewer);
+    return db.questions
+      .filter((q) => q.eventId === eventId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((q) => ({
+        id: q.id,
+        body: q.body,
+        author: user(q.userId),
+        answer: q.answer,
+        answeredAt: q.answeredAt,
+        createdAt: q.createdAt,
+        // 本人は答えの前だけ、主催者はいつでも消せる
+        canDelete: e.organizerId === viewer || (q.userId === viewer && q.answer === null),
+      }));
+  },
+  askQuestion(eventId: string, body: string) {
+    const viewer = requireUser();
+    const e = findVisible(eventId, viewer);
+    if (e.organizerId === viewer) throw new ApiError(403, "FORBIDDEN", "主催者は自分のイベントに質問できません");
+    requireOpen(e);
+    db.questions.push({ id: String(db.seq++), eventId, userId: viewer, body, answer: null, answeredAt: null, createdAt: new Date().toISOString() });
+    notify(e.organizerId, eventId, "QUESTION_POSTED", viewer);
+  },
+  answerQuestion(questionId: string, answer: string) {
+    const viewer = requireUser();
+    const q = db.questions.find((x) => x.id === questionId);
+    if (!q) throw new ApiError(404, "NOT_FOUND", "見つかりません");
+    const e = findOwn(q.eventId, viewer);
+    requireOpen(e);
+    const first = q.answer === null;
+    q.answer = answer;
+    q.answeredAt = new Date().toISOString();
+    // 通知は初めて答えたときだけ(機能一覧 3.7)
+    if (first) notify(q.userId, e.id, "QUESTION_ANSWERED");
+  },
+  deleteQuestion(questionId: string) {
+    const viewer = requireUser();
+    const q = db.questions.find((x) => x.id === questionId);
+    if (!q) throw new ApiError(404, "NOT_FOUND", "見つかりません");
+    const e = findVisible(q.eventId, viewer);
+    if (e.organizerId !== viewer) {
+      if (q.userId !== viewer) throw new ApiError(403, "FORBIDDEN", "この質問は消せません");
+      if (q.answer !== null) throw new ApiError(409, "QUESTION_ALREADY_ANSWERED", "答えがついた質問は消せません");
+    }
+    db.questions = db.questions.filter((x) => x !== q);
+  },
+
+  announcements(eventId: string): Announcement[] {
+    const viewer = requireUser();
+    const e = findVisible(eventId, viewer);
+    if (e.organizerId !== viewer && !isRegistered(eventId, viewer))
+      throw new ApiError(403, "FORBIDDEN", "お知らせは、申し込み中の人と主催者だけが見られます");
+    return db.announcements
+      .filter((a) => a.eventId === eventId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map(({ id, title, body, recipientCount, createdAt }) => ({ id, title, body, recipientCount, createdAt }));
+  },
+  recipientCount(eventId: string): number {
+    const viewer = requireUser();
+    findOwn(eventId, viewer);
+    return db.registrations.filter((r) => r.eventId === eventId && r.status === "REGISTERED").length;
+  },
+  sendAnnouncement(eventId: string, v: { title: string; body: string }): number {
+    const viewer = requireUser();
+    const e = findOwn(eventId, viewer);
+    requireOpen(e);
+    const to = db.registrations.filter((r) => r.eventId === eventId && r.status === "REGISTERED");
+    if (to.length === 0) throw new ApiError(409, "NO_RECIPIENTS", "申し込み中の人がいないため、送れません");
+    db.announcements.push({ id: String(db.seq++), eventId, ...v, recipientCount: to.length, createdAt: new Date().toISOString() });
+    // 本番はここでメールも送る(手元はログ。機能定義書 08 4.2)
+    for (const r of to) notify(r.userId, eventId, "ANNOUNCEMENT");
+    return to.length;
+  },
+
+  myInquiries(cursor?: string | null): Page<Inquiry> {
+    const viewer = requireUser();
+    const list = db.inquiries.filter((i) => i.userId === viewer).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return page(list.map(toInquiry), cursor);
+  },
+  createInquiry(v: { category: InquiryCategory; subject: string; body: string }): Inquiry {
+    const viewer = requireUser();
+    const t = new Date().toISOString();
+    const row: InquiryRow = { id: String(db.seq++), userId: viewer, ...v, status: "OPEN", authorReadAt: t, createdAt: t };
+    db.inquiries.push(row);
+    return toInquiry(row);
+  },
+  getInquiry(id: string): InquiryDetail {
+    const viewer = requireUser();
+    const i = findInquiry(id, viewer);
+    // 本人が開いたら「新しい返信」の札を消す
+    if (i.userId === viewer) i.authorReadAt = new Date().toISOString();
+    const replies = db.inquiryReplies
+      .filter((r) => r.inquiryId === id)
+      .map((r) => ({
+        id: r.id,
+        fromOperator: r.fromOperator,
+        // 運営者の返信には、運営者の名前を出さない
+        author: r.fromOperator ? null : user(r.userId),
+        body: r.body,
+        createdAt: r.createdAt,
+      }));
+    return { ...toInquiry(i), replies };
+  },
+  replyInquiry(id: string, body: string) {
+    const viewer = requireUser();
+    const i = findInquiry(id, viewer);
+    if (i.status === "CLOSED") throw new ApiError(409, "INQUIRY_CLOSED", "この問い合わせは完了しています");
+    // 本人の返信は本人として扱う(運営者が自分の問い合わせに書いたときも)
+    const fromOperator = i.userId !== viewer && isOperator(viewer);
+    db.inquiryReplies.push({ id: String(db.seq++), inquiryId: id, userId: viewer, fromOperator, body, createdAt: new Date().toISOString() });
+    if (fromOperator) {
+      if (i.status === "OPEN") i.status = "IN_PROGRESS";
+      notifyInquiry(i.userId, id);
+    }
+  },
+  operatorInquiries(status: InquiryStatus, cursor?: string | null): Page<Inquiry> & { counts: Record<InquiryStatus, number> } {
+    requireOperator();
+    const counts = { OPEN: 0, IN_PROGRESS: 0, CLOSED: 0 };
+    for (const i of db.inquiries) counts[i.status]++;
+    // 待たせている順(古い順)
+    const list = db.inquiries.filter((i) => i.status === status).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    return { ...page(list.map(toInquiry), cursor), counts };
+  },
+  setInquiryStatus(id: string, status: InquiryStatus) {
+    requireOperator();
+    const i = db.inquiries.find((x) => x.id === id);
+    if (!i) throw new ApiError(404, "NOT_FOUND", "見つかりません");
+    i.status = status;
+  },
+
+  sendFeedback(eventId: string, v: { rating: number; comment: string }) {
+    const viewer = requireUser();
+    const e = findVisible(eventId, viewer);
+    if (e.organizerId === viewer || !isRegistered(eventId, viewer))
+      throw new ApiError(403, "FORBIDDEN", "アンケートは、参加した人だけが送れます");
+    if (!feedbackOpen(e)) throw new ApiError(409, "FEEDBACK_NOT_OPEN", "アンケートを送れる期間ではありません");
+    if (db.feedbacks.some((f) => f.eventId === eventId && f.userId === viewer))
+      throw new ApiError(409, "FEEDBACK_ALREADY_SENT", "このイベントのアンケートは送信済みです");
+    db.feedbacks.push({ id: String(db.seq++), eventId, userId: viewer, rating: v.rating, comment: v.comment || null, createdAt: new Date().toISOString() });
+  },
+  feedbackSummary(eventId: string): FeedbackSummary {
+    const viewer = requireUser();
+    findOwn(eventId, viewer);
+    const rows = db.feedbacks.filter((f) => f.eventId === eventId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const distribution = { "1": 0, "2": 0, "3": 0, "4": 0, "5": 0 };
+    for (const f of rows) distribution[String(f.rating) as keyof typeof distribution]++;
+    const sum = rows.reduce((t, f) => t + f.rating, 0);
+    return {
+      count: rows.length,
+      average: rows.length ? Math.round((sum / rows.length) * 10) / 10 : null,
+      distribution,
+      // 誰が書いたかは返さない(user_id を入れない)
+      items: rows.map((f) => ({ id: f.id, rating: f.rating, comment: f.comment, createdAt: f.createdAt })),
+    };
   },
 
   // ---- デモの操作盤 ----

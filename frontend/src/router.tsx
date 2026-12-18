@@ -13,6 +13,11 @@ import { NotFoundPage } from "./pages/NotFoundPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { ProfileEditPage } from "./pages/ProfileEditPage";
 import { CalendarPage, EventStatsPage } from "./pages/lazy-pages";
+import { AnnouncementFormPage } from "./pages/AnnouncementFormPage";
+import { FeedbackPage } from "./pages/FeedbackPage";
+import { InquiriesPage } from "./pages/InquiriesPage";
+import { InquiryDetailPage } from "./pages/InquiryDetailPage";
+import { OperatorInquiriesPage } from "./pages/OperatorInquiriesPage";
 import { SignupPage } from "./pages/SignupPage";
 import { UserPage } from "./pages/UserPage";
 
@@ -40,6 +45,11 @@ export const routes: RouteObject[] = [
               { path: "/events/new", element: <EventFormPage /> },
               { path: "/events/:id", element: <EventDetailPage /> },
               { path: "/events/:id/edit", element: <EventFormPage /> },
+              { path: "/events/:id/announcements/new", element: <AnnouncementFormPage /> },
+              { path: "/events/:id/feedback", element: <FeedbackPage /> },
+              { path: "/inquiries", element: <InquiriesPage /> },
+              { path: "/inquiries/:id", element: <InquiryDetailPage /> },
+              { path: "/operator/inquiries", element: <OperatorInquiriesPage /> },
               { path: "/me/registrations", element: <MyRegistrationsPage /> },
               { path: "/me/events", element: <MyEventsPage /> },
               { path: "/me/events/:id", element: <Suspense fallback={loading}><EventStatsPage /></Suspense> },

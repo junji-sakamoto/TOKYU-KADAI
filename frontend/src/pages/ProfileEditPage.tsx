@@ -45,7 +45,7 @@ export function ProfileEditPage() {
 
   return (
     <main>
-      <title>プロフィールの編集 | イベント予約</title>
+      <title>プロフィールの編集 | イベント予約管理</title>
       <BackLink />
       <h1 className="mt-2 text-2xl font-bold">プロフィールの編集</h1>
       <form onSubmit={(e) => void form.handleSubmit(save)(e)} noValidate className="card mt-4 max-w-xl space-y-5 p-5">

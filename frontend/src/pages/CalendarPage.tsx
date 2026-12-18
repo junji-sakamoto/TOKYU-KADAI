@@ -80,7 +80,7 @@ export default function CalendarPage() {
 
   return (
     <main>
-      <title>カレンダー | イベント予約</title>
+      <title>カレンダー | イベント予約管理</title>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold">カレンダー</h1>
         <fieldset className="inline-flex rounded-md border border-slate-300 bg-white p-0.5">

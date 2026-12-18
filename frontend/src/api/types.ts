@@ -1,9 +1,10 @@
-// サーバーとやり取りするデータの形(機能定義書 01〜07 の 7章)。
+// サーバーとやり取りするデータの形(機能定義書 01〜08 の 7章)。
 // 段階0以降、サーバーの型と合わせる。片方を変えたら、もう片方も変える
 
 export type Id = string;
 
-export type Me = { id: Id; displayName: string; bio: string | null; email: string };
+/** isOperator は運営者か(機能定義書 08 2章)。画面の出し方だけに使い、決めるのはサーバー */
+export type Me = { id: Id; displayName: string; bio: string | null; email: string; isOperator: boolean };
 export type UserSummary = { id: Id; displayName: string };
 export type UserProfile = UserSummary & { bio: string | null };
 
@@ -43,6 +44,12 @@ export type EventItem = {
   isOrganizer: boolean;
   isRegistered: boolean;
   createdAt: string;
+  /** 質問の数(機能定義書 08 7章) */
+  questionCount: number;
+  /** お知らせを送れるか(主催者で、公開中で、終わる前) */
+  canAnnounce: boolean;
+  /** アンケート：送れる、送った、どちらでもない */
+  feedback: "CAN_SEND" | "SENT" | null;
 };
 
 export type Page<T> = { items: T[]; nextCursor: string | null };
@@ -98,12 +105,18 @@ export type NotificationType =
   | "REGISTRATION_CANCELED"
   | "EVENT_CANCELED"
   | "EVENT_UPDATED"
-  | "REMINDER";
+  | "REMINDER"
+  | "QUESTION_POSTED"
+  | "QUESTION_ANSWERED"
+  | "ANNOUNCEMENT"
+  | "INQUIRY_REPLIED";
 
 export type NotificationItem = {
   id: Id;
   type: NotificationType;
-  event: { id: Id; title: string };
+  /** INQUIRY_REPLIED のときは null で、代わりに inquiry が入る(機能定義書 06 7章) */
+  event: { id: Id; title: string } | null;
+  inquiry: { id: Id; subject: string } | null;
   actor: UserSummary | null;
   read: boolean;
   createdAt: string;
@@ -116,6 +129,55 @@ export type CalendarItem = {
   endsAt: string;
   status: EventStatus;
   role: "ORGANIZER" | "REGISTERED" | "NONE";
+};
+
+// ---- やり取り(機能定義書 08) ----
+
+export type Question = {
+  id: Id;
+  body: string;
+  author: UserSummary;
+  answer: string | null;
+  answeredAt: string | null;
+  createdAt: string;
+  canDelete: boolean;
+};
+
+export type Announcement = {
+  id: Id;
+  title: string;
+  body: string;
+  recipientCount: number;
+  createdAt: string;
+};
+
+export type InquiryCategory = "BUG" | "REQUEST" | "OTHER";
+export type InquiryStatus = "OPEN" | "IN_PROGRESS" | "CLOSED";
+
+export type InquiryReply = { id: Id; fromOperator: boolean; author: UserSummary | null; body: string; createdAt: string };
+
+export type Inquiry = {
+  id: Id;
+  category: InquiryCategory;
+  subject: string;
+  body: string;
+  status: InquiryStatus;
+  author: UserSummary;
+  hasNewReply: boolean;
+  createdAt: string;
+  lastReplyAt: string | null;
+};
+
+export type InquiryDetail = Inquiry & { replies: InquiryReply[] };
+
+/** 誰が書いたかは入れない(機能定義書 08 4.4) */
+export type FeedbackComment = { id: Id; rating: number; comment: string | null; createdAt: string };
+
+export type FeedbackSummary = {
+  count: number;
+  average: number | null;
+  distribution: Record<"1" | "2" | "3" | "4" | "5", number>;
+  items: FeedbackComment[];
 };
 
 /** エラーの code(機能定義書 01 7.1) */
@@ -137,6 +199,11 @@ export type ErrorCode =
   | "EVENT_NOT_OPEN"
   | "HAS_REGISTRATIONS"
   | "CAPACITY_TOO_SMALL"
+  | "QUESTION_ALREADY_ANSWERED"
+  | "NO_RECIPIENTS"
+  | "INQUIRY_CLOSED"
+  | "FEEDBACK_NOT_OPEN"
+  | "FEEDBACK_ALREADY_SENT"
   | "TOO_MANY_REQUESTS"
   | "INTERNAL_ERROR"
   | "SERVICE_UNAVAILABLE";
@@ -162,12 +229,16 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   NOT_REGISTERED: "このイベントには申し込んでいません",
   OWN_EVENT: "自分が主催するイベントには申し込めません",
   EVENT_NOT_OPEN: "このイベントは申し込みを受け付けていません",
-  FORBIDDEN: "この操作は主催者だけができます",
   NOT_FOUND: "見つかりません",
   HAS_REGISTRATIONS: "申し込みがあるので削除できません。中止にしてください",
   TOO_MANY_REQUESTS:
     "試した回数が多すぎます。しばらくしてからもう一度お試しください",
   TOKEN_EXPIRED: "ログインの期限が切れました。もう一度ログインしてください",
+  QUESTION_ALREADY_ANSWERED: "答えがついた質問は消せません",
+  NO_RECIPIENTS: "申し込み中の人がいないため、送れません",
+  INQUIRY_CLOSED: "この問い合わせは完了しています。続きは新しい問い合わせで送ってください",
+  FEEDBACK_NOT_OPEN: "アンケートは、イベントが終わってから30日のあいだだけ送れます",
+  FEEDBACK_ALREADY_SENT: "このイベントのアンケートは送信済みです",
 };
 
 export function errorMessage(error: unknown): string {

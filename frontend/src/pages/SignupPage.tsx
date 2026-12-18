@@ -44,7 +44,7 @@ export function SignupPage() {
 
   return (
     <>
-      <title>新規登録 | イベント予約</title>
+      <title>新規登録 | イベント予約管理</title>
       <h1 className="mt-2 text-center text-slate-600">新規登録</h1>
       <form onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
         {field("inviteCode", "招待コード", "text", "off", "講師または主催者から受け取ったコード")}

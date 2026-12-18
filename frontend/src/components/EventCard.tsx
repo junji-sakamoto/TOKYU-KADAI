@@ -1,7 +1,9 @@
 import { Link } from "react-router";
 import type { Availability, EventItem } from "../api/types";
 import { AVAILABILITY_LABEL } from "../lib/availability";
+import { HINT } from "../lib/button-hints";
 import { formatRange } from "../lib/datetime";
+import { Tooltip } from "./Tooltip";
 
 const BADGE_STYLE: Record<Availability, string> = {
   OPEN: "bg-emerald-100 text-emerald-800 ring-emerald-300",
@@ -59,15 +61,16 @@ export function EventCard({
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {event.tags.map((t) =>
           onTagClick ? (
-            <button
-              key={t}
-              type="button"
-              onClick={() => onTagClick(t)}
-              aria-label={`タグ ${t} で絞り込む`}
-              className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-800 hover:bg-indigo-100"
-            >
-              #{t}
-            </button>
+            <Tooltip key={t} text={HINT.tag} align="start">
+              <button
+                type="button"
+                onClick={() => onTagClick(t)}
+                aria-label={`タグ ${t} で絞り込む`}
+                className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-800 hover:bg-indigo-100"
+              >
+                #{t}
+              </button>
+            </Tooltip>
           ) : (
             <span key={t} className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-800">
               #{t}

@@ -5,7 +5,7 @@ import { BackLink } from "../components/BackLink";
 export function NotFoundPage({ what = "ページ" }: { what?: string }) {
   return (
     <main>
-      <title>見つかりません | イベント予約</title>
+      <title>見つかりません | イベント予約管理</title>
       <BackLink />
       <div className="py-16 text-center">
         <h1 className="text-2xl font-bold">{what}が見つかりません</h1>
