@@ -14,7 +14,8 @@
     "lint": "oxlint --deny-warnings",
     "typecheck": "tsc -b",
     "test": "node scripts/test.mjs run",
-    "test:tz": "node scripts/test.mjs run --env TZ=America/Los_Angeles"
+    "test:tz": "node scripts/test.mjs run --env TZ=America/Los_Angeles",
+    "check:real-build": "node scripts/check-real-build.mjs"
   },
   "dependencies": {
     "@date-fns/tz": "1.5.0",

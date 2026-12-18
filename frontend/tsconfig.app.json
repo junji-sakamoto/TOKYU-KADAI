@@ -21,7 +21,10 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "erasableSyntaxOnly": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+
+    /* 型の確かめはダミーの形で行う。本物の形(real-api.ts)も同じ型 Api にそろえてあるので、両方確かめられる */
+    "paths": { "@api-impl": ["./src/api/mock-api.ts"] }
   },
   "include": ["src"]
 }

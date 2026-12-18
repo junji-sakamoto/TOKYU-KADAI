@@ -1,17 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { api } from "../api";
+import type { Api } from "../api/mock-api";
 import { useMe } from "../auth/use-me";
 import { HINT } from "../lib/button-hints";
 import { useToast } from "./toast-context";
 import { Tooltip } from "./Tooltip";
 
 /**
- * 試作のためだけの操作盤。本番には出さない(段階0で、ダミーと一緒に外す)。
+ * 試作のためだけの操作盤。本物の形(VITE_API_MODE=real)には出さない(段階8の終わりに、ダミーと一緒に消す。CR-004)。
  * ログインする人を変える、ほかの人の申し込み(リアルタイムの通知)を起こす、データを最初に戻す
  */
-export function DemoPanel() {
+export function DemoPanel({ demo }: { demo: NonNullable<Api["demo"]> }) {
   const [open, setOpen] = useState(false);
   const me = useMe().data;
   const queryClient = useQueryClient();
@@ -39,13 +39,13 @@ export function DemoPanel() {
             <select
               value={me?.id ?? ""}
               onChange={async (e) => {
-                api.demo.switchUser(e.target.value || null);
+                demo.switchUser(e.target.value || null);
                 await refresh();
                 navigate("/");
               }}
               className="input mt-1 py-1 text-sm"
             >
-              {api.demo.users().map((u) => (
+              {demo.users().map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.displayName}
                 </option>
@@ -56,7 +56,7 @@ export function DemoPanel() {
             type="button"
             className="btn-secondary mt-2 w-full"
             onClick={() => {
-              const text = api.demo.someoneRegisters();
+              const text = demo.someoneRegisters();
               if (!text) toast("申し込みを受け付けている、自分のイベントがありません", "error");
             }}
           >
@@ -66,7 +66,7 @@ export function DemoPanel() {
             type="button"
             className="btn-secondary mt-2 w-full"
             onClick={async () => {
-              api.demo.reset();
+              demo.reset();
               await refresh();
               toast("データを最初に戻しました");
             }}

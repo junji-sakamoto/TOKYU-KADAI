@@ -1,12 +1,14 @@
 import { Navigate, Outlet, useLocation } from "react-router";
+import { errorMessage } from "../api/types";
 import { useMe } from "./use-me";
 
-function AuthPending({ failed }: { failed: boolean }) {
+function AuthPending({ error }: { error: Error | null }) {
   return (
     <main className="px-6 py-16 text-center text-slate-600">
-      {failed ? (
+      {error ? (
         <>
-          <p role="alert">サーバーにつながりません。時間をおいて、もう一度お試しください</p>
+          {/* サーバーが付けたエラー番号があれば、文言に付けて出す(問い合わせのときに使う) */}
+          <p role="alert">{errorMessage(error)}</p>
           <button type="button" onClick={() => window.location.reload()} className="btn-secondary mt-4">
             再読み込み
           </button>
@@ -25,7 +27,7 @@ function AuthPending({ failed }: { failed: boolean }) {
 export function RequireAuth() {
   const me = useMe();
   const location = useLocation();
-  if (me.isPending || me.isError) return <AuthPending failed={me.isError} />;
+  if (me.isPending || me.isError) return <AuthPending error={me.error} />;
   if (!me.data) {
     return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   }
@@ -35,7 +37,7 @@ export function RequireAuth() {
 /** ログインの前の画面(S-1、S-2)。ログイン済みなら S-3 へ */
 export function GuestOnly() {
   const me = useMe();
-  if (me.isPending || me.isError) return <AuthPending failed={me.isError} />;
+  if (me.isPending || me.isError) return <AuthPending error={me.error} />;
   if (me.data) return <Navigate to="/" replace />;
   return (
     <main className="flex min-h-dvh items-center justify-center bg-slate-100 px-4 py-12">
