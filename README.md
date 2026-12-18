@@ -22,7 +22,7 @@
 
 ## 今できていること
 
-**要件定義を確定し、設計の文書をひととおり書いた。設計を確かめるため、全画面の試作（ダミーのデータで動く）を作ったところである。** サーバーとデータベースはまだない。次は段階0（ひな形と自動の点検）。今いるところは[作業計画](docs/作業計画.md)にある。
+**要件定義を確定し、設計の文書と全画面の試作（ダミーのデータで動く）を作った。今は段階0（ひな形と自動の点検）で、データベース、サーバー（`GET /api/health`）、画面のダミーと本物の切り替え、自動の点検（CI、Claude のレビュー、CodeQL、Dependabot）までできた。** 機能は、段階1から作る。今いるところは[作業計画](docs/作業計画.md)にある。
 
 試作の動かしかたは[画面の試作](docs/画面の試作.md)にある（`cd frontend && npm install && npm run dev`）。機能ごとの動画と GIF は、完成したとき（段階9）に載せる。
 
@@ -31,7 +31,8 @@
 | 要件定義 | [要件定義書](docs/要件定義書.md)（版 1.2） | 確定 |
 | 設計 | 機能一覧、データ設計、画面設計、機能定義書、非機能要件、受け入れ条件、テスト設計 | 下書き（レビュー待ち） |
 | 画面の試作 | [画面の試作](docs/画面の試作.md)：S-1〜S-14 を本番と同じ部品で作り、ダミーのデータで動かす | 確かめ済み |
-| 段階0〜8 | 実装と公開 | まだ |
+| 段階0 | ひな形と自動の点検（Issue #3） | 作業中 |
+| 段階1〜9 | 機能の実装と公開 | まだ |
 
 ## 主な機能
 
@@ -65,18 +66,18 @@ flowchart LR
 
 ## 使う技術
 
-RaiseChat の構成を土台にして、新しい課題に必要な部品を足す。主なものだけを挙げる。**すべてのライブラリと版は、[要件定義書](docs/要件定義書.md#6-技術スタック) 6章に書いてある。** 版は、段階0でひな形を作るときに `package.json` に固定する。
+RaiseChat の構成を土台にして、新しい課題に必要な部品を足す。主なものだけを挙げる。**すべてのライブラリーと版、選んだ理由、使う番地（ポート）は、[技術スタック](docs/技術スタック.md)に書いてある。** サーバーの版は、段階0でひな形を作るときに `package.json` に固定する。
 
 | 分類 | 使うもの |
 | --- | --- |
 | 実行環境 | Node.js 26.13.0、npm 11.20.0、TypeScript 6.0.3 |
 | 画面 | React 19.3.1、React Router 8.5.5、TanStack Query 5.108.7、Vite 8.4.4、Tailwind CSS 4.3.5 |
 | 画面（新しく使う） | FullCalendar 7.2.0（カレンダー）、Recharts 3.11.3（グラフ）、React Hook Form 7.93.0（フォーム） |
-| サーバー | NestJS 12.6.3、Prisma 7.10.1、Socket.IO 4.8.4、@nestjs/jwt 12.0.5、zod 4.6.7 |
+| サーバー | NestJS 12.7.2、Prisma 7.10.1、Socket.IO 4.8.4、@nestjs/jwt 12.0.5、zod 4.6.7 |
 | サーバー（新しく使う） | Resend 6.45.0（メール）、@nestjs/throttler 6.8.0（回数の制限）、helmet 9.0.0 |
 | 日時 | date-fns 4.4.0、@date-fns/tz 1.5.0（画面とサーバーで同じものを使う） |
-| データベース | PostgreSQL 17（手元は Docker、本番は Supabase） |
-| テスト | Vitest 5.1.2、Supertest 7.3.2、Testcontainers 12.2.3、Testing Library、Playwright 1.66.0 |
+| データベース | PostgreSQL 17.12（手元は Docker、本番は Supabase） |
+| テスト | Vitest 5.1.2、Supertest 7.3.2、Testcontainers 12.2.3、Testing Library、Playwright 1.66.0、axe-core（@axe-core/playwright 4.14.1） |
 | コードの点検 | Oxlint 1.98.0、GitHub Actions（プルリクエストごとに自動で点検する） |
 | 公開 | Render（無料）、Supabase（無料）、Resend（無料枠） |
 
@@ -107,15 +108,73 @@ RaiseChat で、誰でも開ける状態のまま公開を続けてしまった�
 
 ## 動かすための準備
 
-サーバーはまだないので、全体の起動の手順は **段階0でひな形を作るときに書く。** 画面の試作だけなら、Node.js があれば動く（[画面の試作](docs/画面の試作.md) 1章）。
+データベース → サーバー → 画面の順に起動する。画面の試作（ダミーのデータ）だけなら、Node.js があれば動く（[画面の試作](docs/画面の試作.md) 1章）。
 
-パソコンに入れておくもの（予定）は次のとおり。
+パソコンに入れておくものは次のとおり。
 
 | 入れるもの | 使いみち |
 | --- | --- |
 | [Node.js](https://nodejs.org/) 26.13.0 | 画面とサーバーを動かす |
 | [Docker Desktop](https://www.docker.com/products/docker-desktop/) | データベースを動かす。テストでも使う |
 | [Git](https://git-scm.com/) | 変更の履歴を管理する |
+
+### 手元のデータベース
+
+PostgreSQL 17.12 を Docker で動かす（[docker-compose.yml](docker-compose.yml)）。番地は 5432 で、同じパソコンからだけつなげる。RaiseChat のデータベースと番地が重なるので、同時に起動しない（[技術スタック](docs/技術スタック.md) 5章）。
+
+1. リポジトリの一番上で、見本を写して `.env` を作る。`.env` は Git に入らない
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+2. `.env` を開き、「ここにパスワードを書く」の2か所を、同じパスワードに書き換える（英数字だけにすると楽）
+3. 起動する。`healthy` と出れば使える
+
+   ```powershell
+   docker compose up -d --wait
+   ```
+
+4. 止めるときは `docker compose down`。データは残る（消すときだけ `docker compose down -v`）
+
+### サーバー
+
+NestJS のサーバーを動かす（[backend/README.md](backend/README.md)）。番地は 3000（[技術スタック](docs/技術スタック.md) 5章）。先にデータベースを起動しておく。
+
+```powershell
+cd backend
+npm install
+npm run db:deploy   # 表を最新にする（最初と、表が変わったとき）
+npm run dev         # 起動する。止めるときは Ctrl + C
+```
+
+ブラウザで http://localhost:3000/api/health を開き、`{"status":"ok"}` と出れば動いている。データベースを止めると、`SERVICE_UNAVAILABLE` とエラー番号が出る（受け入れ条件 AC-0-2）。
+
+### 画面
+
+React の画面を Vite で動かす。番地は 5173。画面からの `/api` の呼び出しは、Vite が 3000 番のサーバーに取り次ぐ。呼ぶ先は `VITE_API_MODE` で切り替える（[画面の試作](docs/画面の試作.md) 1.1）。
+
+```powershell
+cd frontend
+npm install
+$env:VITE_API_MODE = "real"   # 本物のサーバーを呼ぶ。書かなければダミー（mock）
+npm run dev                   # 止めるときは Ctrl + C
+```
+
+ブラウザで http://localhost:5173 を開く（受け入れ条件 AC-0-1）。段階0では、ログインがまだないので、ログインの画面が出る。「ログイン」を押すと「この機能はまだ作っていません」と出る。
+
+本番と同じ形（サーバーが画面も配る）で確かめるときは、`frontend` で `$env:VITE_API_MODE = "real"; npm run build` をしてからサーバーを起動し、http://localhost:3000 を開く。
+
+### テスト
+
+| 何を | どこで | 命令 |
+| --- | --- | --- |
+| 書き方、型、テスト、組み立て | `backend`、`frontend` | `npm run lint`、`npm run typecheck`、`npm test`、`npm run build` |
+| 結合テスト（使い捨ての PostgreSQL） | `backend` | `npm run test:int` |
+| 本物の形の出力に、ダミーが入っていないか | `frontend` | `npm run check:real-build` |
+| E2E（本物のブラウザで、画面からデータベースまで） | `frontend` | `npm run test:e2e`（初めてのときは `npx playwright install chromium`） |
+
+結合テストと E2E は、Docker Desktop を起動しておけば、手元のデータベースを止めていても流せる。プルリクエストでは、同じものを GitHub Actions が自動で流す（[自動チェック](docs/自動チェック.md)）。
 
 ## フォルダの構成
 
@@ -125,16 +184,28 @@ RaiseChat で、誰でも開ける状態のまま公開を続けてしまった�
 tokytu-kadai/
 ├── README.md            この文書（プロジェクトの入口）
 ├── CLAUDE.md            Claude Code への作業の決まり
-├── frontend/            画面（React）。今はダミーのデータで動く試作
+├── docker-compose.yml   手元のデータベース（PostgreSQL 17.12）
+├── .env.example         接続先などの見本（写して .env を作る）
+├── render.yaml          公開先（Render）の設定。公開は段階9
+├── .github/
+│   ├── workflows/       自動の点検（CI）、Claude のレビュー、CodeQL
+│   └── dependabot.yml   部品の更新の知らせ
+├── backend/             サーバー（NestJS、Prisma）
+│   ├── src/             窓口、共通の仕組み（エラーの形、ログ、環境変数）
+│   ├── prisma/          表の定義とマイグレーション
+│   └── test/            結合テスト（使い捨ての PostgreSQL を使う）
+├── frontend/            画面（React）。ダミーと本物のサーバーを切り替えて動く
+│   ├── e2e/             E2E（Playwright。使い捨ての PostgreSQL を使う）
 │   └── src/
 │       ├── pages/       画面（S-1〜S-19）
 │       ├── components/  部品（見出し、カード、確認ダイアログなど）
 │       ├── lib/         日時、受付の状態、CSV など（テストつき）
 │       ├── schemas/     入力の決まり（zod。テストつき）
-│       ├── api/         サーバーとのやり取り（今はダミーを呼ぶ）
-│       └── mock/        ダミーのデータ（段階0で消す）
+│       ├── api/         サーバーとのやり取り（mock-api.ts はダミー、real-api.ts は本物）
+│       └── mock/        ダミーのデータ（段階8の終わりに消す）
 └── docs/
-    ├── 要件定義書.md     アプリ全体の概要と技術スタック
+    ├── 要件定義書.md     アプリ全体の概要
+    ├── 技術スタック.md   使う技術、選んだ理由、番地（ポート）、ライブラリーの版
     ├── 機能一覧.md
     ├── データ設計.md
     ├── 画面設計.md
@@ -142,25 +213,20 @@ tokytu-kadai/
     ├── 非機能要件.md
     ├── 受け入れ条件.md
     ├── テスト設計/       00_方針.md（観点表は段階ごとに足す）
+    ├── 自動チェック.md   CI、Claude のレビュー、CodeQL、Dependabot の仕組みと設定
     ├── 作業計画.md
     ├── 画面の試作.md
     └── やり取り/         お客様とのやり取りの進め方、テンプレート、記録
 ```
 
-段階0で、次のフォルダを足す予定である（RaiseChat と同じ形）。
-
-| フォルダ | 中身 |
-| --- | --- |
-| `backend/` | サーバー（NestJS、Prisma） |
-| `.github/workflows/` | 自動の点検と、リマインダーの定時実行 |
-| `docker-compose.yml` | 手元のデータベース（PostgreSQL） |
-| `render.yaml` | 公開先（Render）の設定 |
+リマインダーの定時実行（`.github/workflows/reminder.yml`）は、段階6で足す。
 
 ## 文書
 
 | 文書 | 内容 | 状態 |
 | --- | --- | --- |
-| [要件定義書](docs/要件定義書.md) | 背景と目的、利用者、対象範囲、機能と非機能の概要、技術スタック（版つき）、制約とリスク | 確定（版 1.3） |
+| [要件定義書](docs/要件定義書.md) | 背景と目的、利用者、対象範囲、機能と非機能の概要、技術スタックの要点、制約とリスク | 確定（版 1.4） |
+| [技術スタック](docs/技術スタック.md) | 使う技術と選んだ理由、RaiseChat との違い、使う番地（ポート）、ライブラリーの版 | 確定（版 1.0） |
 | [機能一覧](docs/機能一覧.md) | 機能の一覧、ユースケース、共通のルール（入力、日時、状態、通知、エラー） | 下書き（版 0.1） |
 | [データ設計](docs/データ設計.md) | ER 図、テーブルの定義、索引、同時の申し込みとリマインダーの SQL | 下書き（版 0.1） |
 | [画面設計](docs/画面設計.md) | 画面の一覧と移り方、画面のイメージ、入力のチェックと文言 | 下書き（版 0.1） |
@@ -171,4 +237,5 @@ tokytu-kadai/
 | [作業計画](docs/作業計画.md) | 段階ごとの作業と、今いるところ | 作業中 |
 | [やり取り](docs/やり取り/00_進め方.md) | お客様とのやり取りの進め方（見積もり、変更依頼、確認のお願い、検収）、テンプレート、記録 | 下書き（版 0.1） |
 | [画面の試作](docs/画面の試作.md) | 試作の動かしかた、デモ用のアカウントと操作盤、本物として残る部分とテスト | 下書き（版 0.1） |
+| [自動チェック](docs/自動チェック.md) | CI、Claude のレビュー、CodeQL、Dependabot の仕組み、最初の設定、困ったとき | 下書き（版 0.1） |
 | 公開の手順 | Render、Supabase、Resend の設定と、止め方・再開のしかた | まだ（段階9） |

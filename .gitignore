@@ -3,6 +3,7 @@ node_modules/
 
 # ビルド結果
 dist/
+dist-*/
 *.tsbuildinfo
 
 # 自動生成されるコード

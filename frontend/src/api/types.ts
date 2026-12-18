@@ -206,19 +206,25 @@ export type ErrorCode =
   | "FEEDBACK_ALREADY_SENT"
   | "TOO_MANY_REQUESTS"
   | "INTERNAL_ERROR"
-  | "SERVICE_UNAVAILABLE";
+  | "SERVICE_UNAVAILABLE"
+  // ここから下は、サーバーは返さない、画面の中だけの code(機能定義書 01 7.1 の表の下)
+  | "NETWORK_ERROR"
+  | "NOT_IMPLEMENTED";
 
 export class ApiError extends Error {
   readonly status: number;
   readonly code: ErrorCode;
   readonly fields?: Record<string, string[]>;
+  /** 500・503 のときにサーバーが付けるエラー番号。問い合わせのときに、ログと突き合わせる */
+  readonly errorId?: string;
 
-  constructor(status: number, code: ErrorCode, message: string, fields?: Record<string, string[]>) {
+  constructor(status: number, code: ErrorCode, message: string, fields?: Record<string, string[]>, errorId?: string) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.fields = fields;
+    this.errorId = errorId;
   }
 }
 
@@ -239,9 +245,14 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   INQUIRY_CLOSED: "この問い合わせは完了しています。続きは新しい問い合わせで送ってください",
   FEEDBACK_NOT_OPEN: "アンケートは、イベントが終わってから30日のあいだだけ送れます",
   FEEDBACK_ALREADY_SENT: "このイベントのアンケートは送信済みです",
+  NETWORK_ERROR: "サーバーにつながりませんでした。時間をおいてもう一度お試しください",
+  NOT_IMPLEMENTED: "この機能はまだ作っていません",
 };
 
 export function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) return MESSAGES[error.code] ?? error.message;
+  if (error instanceof ApiError) {
+    const message = MESSAGES[error.code] ?? error.message;
+    return error.errorId ? `${message}（エラー番号：${error.errorId}）` : message;
+  }
   return "サーバーにつながりません。時間をおいて、もう一度お試しください";
 }

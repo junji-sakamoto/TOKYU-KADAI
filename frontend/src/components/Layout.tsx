@@ -207,8 +207,8 @@ export function Layout() {
         ))}
       </nav>
 
-      {/* 試作のデモの操作盤。VITE_DEMO=false のときは出さない */}
-      {import.meta.env.VITE_DEMO !== "false" && <DemoPanel />}
+      {/* 試作のデモの操作盤。ダミーの形(VITE_API_MODE=mock)のときだけ出す */}
+      {api.demo && <DemoPanel demo={api.demo} />}
     </div>
   );
 }

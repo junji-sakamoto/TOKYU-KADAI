@@ -1,0 +1,36 @@
+# CodeQL：コードの中の安全上の弱点（入力をそのまま使う所など）を、GitHub が自動で探す。仕組みは docs/自動チェック.md
+name: CodeQL
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # 新しく見つかった種類の弱点にも気づけるよう、週に1回（月曜の朝6時、日本時間）も流す
+  schedule:
+    - cron: "0 21 * * 0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # 見つけた弱点を、GitHub の Security の画面に載せるために必要
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@v4
+        with:
+          # TypeScript も、この名前で調べる。組み立ては要らない
+          languages: javascript-typescript
+          build-mode: none
+      - uses: github/codeql-action/analyze@v4

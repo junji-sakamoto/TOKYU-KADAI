@@ -1,0 +1,43 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { type DynamicModule, Module } from "@nestjs/common";
+import { APP_FILTER } from "@nestjs/core";
+import { ServeStaticModule } from "@nestjs/serve-static";
+import { ApiErrorFilter } from "./common/api-error.filter.js";
+import { HealthController } from "./health/health.controller.js";
+import { PrismaModule } from "./prisma/prisma.module.js";
+
+/** 組み立てた画面（frontend/dist）を、同じサーバーから配る（docs/技術スタック.md 2章） */
+function frontendModule(frontendDir: string): DynamicModule[] {
+  // 画面を組み立てていないとき（開発中は Vite が配る）は、何も配らない
+  if (!existsSync(join(frontendDir, "index.html"))) return [];
+  return [
+    ServeStaticModule.forRoot({
+      rootPath: frontendDir,
+      // /api の下には画面を返さない。ない窓口は 404 の JSON にする（03 窓口 SV-04）
+      exclude: ["/api", "/api/{*path}"],
+      serveStaticOptions: {
+        // assets の中は、中身が変わるとファイル名も変わるので、ブラウザに長く覚えさせる。
+        // index.html などは、毎回新しいものがないか確かめさせる
+        setHeaders: (response, path) => {
+          if (/[\\/]assets[\\/][^\\/]+$/.test(path)) {
+            response.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          }
+        },
+      },
+    }),
+  ];
+}
+
+@Module({})
+export class AppModule {
+  /** @param options.frontendDir 組み立てた画面の置き場所（環境変数 FRONTEND_DIR） */
+  static forRoot(options: { frontendDir: string }): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [PrismaModule, ...frontendModule(options.frontendDir)],
+      controllers: [HealthController],
+      providers: [{ provide: APP_FILTER, useClass: ApiErrorFilter }],
+    };
+  }
+}

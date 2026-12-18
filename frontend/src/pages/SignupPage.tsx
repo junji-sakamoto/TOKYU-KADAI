@@ -7,7 +7,6 @@ import { api } from "../api";
 import { ApiError, errorMessage } from "../api/types";
 import { ME_KEY } from "../auth/use-me";
 import { FormField } from "../components/FormField";
-import { DEMO_INVITE_CODE } from "../mock/seed";
 import { signupSchema, type SignupValues } from "../schemas/auth";
 
 /** S-2 新規登録(F-01) */
@@ -67,9 +66,12 @@ export function SignupPage() {
           ログイン
         </Link>
       </p>
-      <aside className="mt-6 rounded border-2 border-dashed border-amber-400 bg-amber-50 p-3 text-xs text-amber-900">
-        試作の招待コード（ダミー）：<strong>{DEMO_INVITE_CODE}</strong>
-      </aside>
+      {/* 試作の見本。本物の形(VITE_API_MODE=real)では出さない */}
+      {api.demo && (
+        <aside className="mt-6 rounded border-2 border-dashed border-amber-400 bg-amber-50 p-3 text-xs text-amber-900">
+          試作の招待コード（ダミー）：<strong>{api.demo.hints.inviteCode}</strong>
+        </aside>
+      )}
     </>
   );
 }

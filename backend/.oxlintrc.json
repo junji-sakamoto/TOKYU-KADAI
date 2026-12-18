@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "oxc", "vitest"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "ignorePatterns": ["src/generated/**"],
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    // NestJS のモジュールは、飾り（@Module）だけを付けた中身のないクラスで書く決まり
+    "typescript/no-extraneous-class": ["warn", { "allowWithDecorator": true, "allowStaticOnly": true }]
+  },
+  "env": {
+    "node": true
+  }
+}

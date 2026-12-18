@@ -1,0 +1,35 @@
+# 公開先（Render）の設定。実際に公開するのは段階9（docs/作業計画.md 3.2）。それまでは Render に登録しない。
+# 公開したあとも、ふだんは止め（Suspend）、デモや確かめのときだけ動かす（CLAUDE.md「公開の範囲」）。
+# 秘密の値（接続先、キー、招待コードなど）は、ここには書かず、Render の画面で入れる（sync: false）
+services:
+  - type: web
+    name: event-reservation
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    # GitHub の自動の点検（CI）が通ったときだけ公開する
+    autoDeployTrigger: checksPass
+    # 画面（frontend）を本物の形で組み立て、API と同じサーバー（backend）から配る。
+    # 無料のプランでは公開の直前だけの命令が使えないので、組み立ての最後に表を作り直す（RaiseChat と同じ）
+    buildCommand: >-
+      npm ci --include=dev --prefix frontend && VITE_API_MODE=real npm run build --prefix frontend &&
+      npm ci --include=dev --prefix backend && npm run build --prefix backend &&
+      npm run db:deploy --prefix backend
+    startCommand: npm start --prefix backend
+    # 動いているかを確かめる窓口（受け入れ条件 AC-0-2）
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 26.13.0
+      - key: NODE_ENV
+        value: production
+      # 外からの接続を受ける
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: 10000
+      # 値は Render の画面で入れる（Supabase の接続先）。ここには書かない
+      - key: DATABASE_URL
+        sync: false
+      # ほかの値（招待コード、JWT の鍵、Resend のキー、OPERATOR_EMAILS など）は、それを使う段階で足す
