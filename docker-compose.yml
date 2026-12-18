@@ -1,0 +1,31 @@
+# イベント予約管理アプリの、手元で使うデータベース（PostgreSQL）の設定。
+# 起動: docker compose up -d    停止: docker compose down（データは残る）
+# 接続情報は、同じフォルダの .env から読む（.env.example を写して作る）。
+# 番地は docs/技術スタック.md 5章。5432 は RaiseChat などと重なるので、同時に起動しない。
+# 版は docs/技術スタック.md 7.1。テスト（Testcontainers）も同じ版を使う（docs/テスト設計/00_方針.md 1.1）。
+
+services:
+  db:
+    image: postgres:17.12-alpine
+    container_name: tokytu-kadai-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      # 日時は世界標準時（UTC）で扱う。日本時間に直すのは画面とサーバー（要件定義書 5.1）
+      TZ: UTC
+      PGTZ: UTC
+    ports:
+      # 同じパソコンからの接続だけを受け付ける
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # コンテナを消しても、データが残るようにする
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  db-data:

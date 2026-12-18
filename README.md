@@ -75,7 +75,7 @@ RaiseChat の構成を土台にして、新しい課題に必要な部品を足�
 | サーバー | NestJS 12.6.3、Prisma 7.10.1、Socket.IO 4.8.4、@nestjs/jwt 12.0.5、zod 4.6.7 |
 | サーバー（新しく使う） | Resend 6.45.0（メール）、@nestjs/throttler 6.8.0（回数の制限）、helmet 9.0.0 |
 | 日時 | date-fns 4.4.0、@date-fns/tz 1.5.0（画面とサーバーで同じものを使う） |
-| データベース | PostgreSQL 17（手元は Docker、本番は Supabase） |
+| データベース | PostgreSQL 17.12（手元は Docker、本番は Supabase） |
 | テスト | Vitest 5.1.2、Supertest 7.3.2、Testcontainers 12.2.3、Testing Library、Playwright 1.66.0 |
 | コードの点検 | Oxlint 1.98.0、GitHub Actions（プルリクエストごとに自動で点検する） |
 | 公開 | Render（無料）、Supabase（無料）、Resend（無料枠） |
@@ -116,6 +116,25 @@ RaiseChat で、誰でも開ける状態のまま公開を続けてしまった�
 | [Node.js](https://nodejs.org/) 26.13.0 | 画面とサーバーを動かす |
 | [Docker Desktop](https://www.docker.com/products/docker-desktop/) | データベースを動かす。テストでも使う |
 | [Git](https://git-scm.com/) | 変更の履歴を管理する |
+
+### 手元のデータベース
+
+PostgreSQL 17.12 を Docker で動かす（[docker-compose.yml](docker-compose.yml)）。番地は 5432 で、同じパソコンからだけつなげる。RaiseChat のデータベースと番地が重なるので、同時に起動しない（[技術スタック](docs/技術スタック.md) 5章）。
+
+1. リポジトリの一番上で、見本を写して `.env` を作る。`.env` は Git に入らない
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+2. `.env` を開き、「ここにパスワードを書く」の2か所を、同じパスワードに書き換える（英数字だけにすると楽）
+3. 起動する。`healthy` と出れば使える
+
+   ```powershell
+   docker compose up -d --wait
+   ```
+
+4. 止めるときは `docker compose down`。データは残る（消すときだけ `docker compose down -v`）
 
 ## フォルダの構成
 
