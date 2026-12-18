@@ -1,0 +1,15 @@
+// データベースの表の定義。設計は docs/データ設計.md を参照。
+// 表を足したら、同じマイグレーションで RLS も有効にする（docs/データ設計.md 2.1）。
+// 忘れると、test/database.int-spec.ts（DB-03）が落ちる。
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  // ESM（package.json の "type": "module"）に合わせ、import の末尾を .js にする
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}

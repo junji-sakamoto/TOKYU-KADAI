@@ -72,7 +72,7 @@ RaiseChat の構成を土台にして、新しい課題に必要な部品を足�
 | 実行環境 | Node.js 26.13.0、npm 11.20.0、TypeScript 6.0.3 |
 | 画面 | React 19.3.1、React Router 8.5.5、TanStack Query 5.108.7、Vite 8.4.4、Tailwind CSS 4.3.5 |
 | 画面（新しく使う） | FullCalendar 7.2.0（カレンダー）、Recharts 3.11.3（グラフ）、React Hook Form 7.93.0（フォーム） |
-| サーバー | NestJS 12.6.3、Prisma 7.10.1、Socket.IO 4.8.4、@nestjs/jwt 12.0.5、zod 4.6.7 |
+| サーバー | NestJS 12.7.2、Prisma 7.10.1、Socket.IO 4.8.4、@nestjs/jwt 12.0.5、zod 4.6.7 |
 | サーバー（新しく使う） | Resend 6.45.0（メール）、@nestjs/throttler 6.8.0（回数の制限）、helmet 9.0.0 |
 | 日時 | date-fns 4.4.0、@date-fns/tz 1.5.0（画面とサーバーで同じものを使う） |
 | データベース | PostgreSQL 17.12（手元は Docker、本番は Supabase） |
@@ -107,9 +107,9 @@ RaiseChat で、誰でも開ける状態のまま公開を続けてしまった�
 
 ## 動かすための準備
 
-サーバーはまだないので、全体の起動の手順は **段階0でひな形を作るときに書く。** 画面の試作だけなら、Node.js があれば動く（[画面の試作](docs/画面の試作.md) 1章）。
+今は、データベースとサーバーを起動できる。画面と通した全体の起動の手順は、段階0の終わりに書く。画面の試作だけなら、Node.js があれば動く（[画面の試作](docs/画面の試作.md) 1章）。
 
-パソコンに入れておくもの（予定）は次のとおり。
+パソコンに入れておくものは次のとおり。
 
 | 入れるもの | 使いみち |
 | --- | --- |
@@ -136,6 +136,19 @@ PostgreSQL 17.12 を Docker で動かす（[docker-compose.yml](docker-compose.y
 
 4. 止めるときは `docker compose down`。データは残る（消すときだけ `docker compose down -v`）
 
+### サーバー
+
+NestJS のサーバーを動かす（[backend/README.md](backend/README.md)）。番地は 3000（[技術スタック](docs/技術スタック.md) 5章）。先にデータベースを起動しておく。
+
+```powershell
+cd backend
+npm install
+npm run db:deploy   # 表を最新にする（最初と、表が変わったとき）
+npm run dev         # 起動する。止めるときは Ctrl + C
+```
+
+ブラウザで http://localhost:3000/api/health を開き、`{"status":"ok"}` と出れば動いている。データベースを止めると、`SERVICE_UNAVAILABLE` とエラー番号が出る（受け入れ条件 AC-0-2）。
+
 ## フォルダの構成
 
 今あるもの。
@@ -144,6 +157,12 @@ PostgreSQL 17.12 を Docker で動かす（[docker-compose.yml](docker-compose.y
 tokytu-kadai/
 ├── README.md            この文書（プロジェクトの入口）
 ├── CLAUDE.md            Claude Code への作業の決まり
+├── docker-compose.yml   手元のデータベース（PostgreSQL 17.12）
+├── .env.example         接続先などの見本（写して .env を作る）
+├── backend/             サーバー（NestJS、Prisma）
+│   ├── src/             窓口、共通の仕組み（エラーの形、ログ、環境変数）
+│   ├── prisma/          表の定義とマイグレーション
+│   └── test/            結合テスト（使い捨ての PostgreSQL を使う）
 ├── frontend/            画面（React）。今はダミーのデータで動く試作
 │   └── src/
 │       ├── pages/       画面（S-1〜S-19）
@@ -171,9 +190,7 @@ tokytu-kadai/
 
 | フォルダ | 中身 |
 | --- | --- |
-| `backend/` | サーバー（NestJS、Prisma） |
 | `.github/workflows/` | 自動の点検と、リマインダーの定時実行 |
-| `docker-compose.yml` | 手元のデータベース（PostgreSQL） |
 | `render.yaml` | 公開先（Render）の設定 |
 
 ## 文書
