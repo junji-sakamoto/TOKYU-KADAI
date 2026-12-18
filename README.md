@@ -76,7 +76,7 @@ RaiseChat の構成を土台にして、新しい課題に必要な部品を足�
 | サーバー（新しく使う） | Resend 6.45.0（メール）、@nestjs/throttler 6.8.0（回数の制限）、helmet 9.0.0 |
 | 日時 | date-fns 4.4.0、@date-fns/tz 1.5.0（画面とサーバーで同じものを使う） |
 | データベース | PostgreSQL 17.12（手元は Docker、本番は Supabase） |
-| テスト | Vitest 5.1.2、Supertest 7.3.2、Testcontainers 12.2.3、Testing Library、Playwright 1.66.0 |
+| テスト | Vitest 5.1.2、Supertest 7.3.2、Testcontainers 12.2.3、Testing Library、Playwright 1.66.0、axe-core（@axe-core/playwright 4.14.1） |
 | コードの点検 | Oxlint 1.98.0、GitHub Actions（プルリクエストごとに自動で点検する） |
 | 公開 | Render（無料）、Supabase（無料）、Resend（無料枠） |
 
