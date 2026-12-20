@@ -16,14 +16,16 @@ datasource db {
 
 /// ユーザー（docs/データ設計.md 2.2）。メールアドレスは小文字にそろえてから保存する
 model User {
-  id           BigInt         @id @default(autoincrement())
-  email        String         @unique @db.VarChar(255)
-  passwordHash String         @map("password_hash") @db.VarChar(100)
-  displayName  String         @map("display_name") @db.VarChar(30)
-  bio          String?        @db.VarChar(200)
-  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id            BigInt         @id @default(autoincrement())
+  email         String         @unique @db.VarChar(255)
+  passwordHash  String         @map("password_hash") @db.VarChar(100)
+  displayName   String         @map("display_name") @db.VarChar(30)
+  bio           String?        @db.VarChar(200)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   refreshTokens RefreshToken[]
+  events        Event[]
+  registrations Registration[]
 
   @@map("users")
 }
@@ -42,4 +44,115 @@ model RefreshToken {
   @@index([userId])
   @@index([familyId])
   @@map("refresh_tokens")
+}
+
+/// イベントの状態（docs/機能一覧.md 3.4）
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELED
+
+  @@map("event_status")
+}
+
+/// 開催形式
+enum EventFormat {
+  VENUE
+  ONLINE
+
+  @@map("event_format")
+}
+
+/// 申し込みの状態（docs/機能一覧.md 3.5）
+enum RegistrationStatus {
+  REGISTERED
+  CANCELED
+
+  @@map("registration_status")
+}
+
+/// カテゴリ（docs/データ設計.md 2.4）。決まった8つを、マイグレーションで入れる。画面からは足せない
+model Category {
+  id        Int     @id
+  name      String  @unique @db.VarChar(30)
+  slug      String  @unique @db.VarChar(30)
+  sortOrder Int     @default(0) @map("sort_order")
+  events    Event[]
+
+  @@map("categories")
+}
+
+/// タグ（docs/データ設計.md 2.5）。NFKC で正規化し、小文字にしてから保存する
+model Tag {
+  id        BigInt     @id @default(autoincrement())
+  name      String     @unique @db.VarChar(20)
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  events    EventTag[]
+
+  @@map("tags")
+}
+
+/// イベント（docs/データ設計.md 2.6）。CHECK 制約はマイグレーションの SQL に手で書く
+model Event {
+  id              BigInt         @id @default(autoincrement())
+  organizerId     BigInt         @map("organizer_id")
+  categoryId      Int            @map("category_id")
+  title           String         @db.VarChar(100)
+  description     String
+  status          EventStatus
+  format          EventFormat
+  venue           String?        @db.VarChar(200)
+  onlineUrl       String?        @map("online_url") @db.VarChar(500)
+  startsAt        DateTime       @map("starts_at") @db.Timestamptz(3)
+  endsAt          DateTime       @map("ends_at") @db.Timestamptz(3)
+  deadlineAt      DateTime       @map("deadline_at") @db.Timestamptz(3)
+  capacity        Int
+  registeredCount Int            @default(0) @map("registered_count")
+  publishedAt     DateTime?      @map("published_at") @db.Timestamptz(3)
+  canceledAt      DateTime?      @map("canceled_at") @db.Timestamptz(3)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organizer       User           @relation(fields: [organizerId], references: [id], onDelete: Restrict)
+  category        Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  tags            EventTag[]
+  registrations   Registration[]
+
+  @@index([status, startsAt, id])
+  @@index([status, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([status, registeredCount(sort: Desc), id(sort: Desc)])
+  @@index([organizerId, startsAt(sort: Desc), id(sort: Desc)])
+  @@index([categoryId])
+  @@map("events")
+}
+
+/// イベントとタグのつながり（docs/データ設計.md 2.7）
+model EventTag {
+  eventId BigInt @map("event_id")
+  tagId   BigInt @map("tag_id")
+  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  tag     Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, tagId])
+  @@index([tagId, eventId])
+  @@map("event_tags")
+}
+
+/// 申し込み（docs/データ設計.md 2.8）。段階2では表だけを作る。申し込む・キャンセルする操作は段階4
+model Registration {
+  id             BigInt             @id @default(autoincrement())
+  eventId        BigInt             @map("event_id")
+  userId         BigInt             @map("user_id")
+  status         RegistrationStatus
+  registeredAt   DateTime           @map("registered_at") @db.Timestamptz(3)
+  canceledAt     DateTime?          @map("canceled_at") @db.Timestamptz(3)
+  reminderSentAt DateTime?          @map("reminder_sent_at") @db.Timestamptz(3)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  event          Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@index([userId, status])
+  @@index([eventId, status, registeredAt])
+  @@map("registrations")
 }

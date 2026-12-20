@@ -250,9 +250,14 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   NOT_IMPLEMENTED: "この機能はまだ作っていません",
 };
 
-export function errorMessage(error: unknown): string {
+/**
+ * 画面に出すエラーの文言。
+ * useServerMessage を付けると、サーバーの文言をそのまま使う。同じ code でも場面で文言が違うもの
+ * (EVENT_NOT_OPEN は、申し込みでは「受け付けていません」、イベントを直すときは「直せません」)に使う
+ */
+export function errorMessage(error: unknown, options: { useServerMessage?: boolean } = {}): string {
   if (error instanceof ApiError) {
-    const message = MESSAGES[error.code] ?? error.message;
+    const message = (options.useServerMessage ? undefined : MESSAGES[error.code]) ?? error.message;
     return error.errorId ? `${message}（エラー番号：${error.errorId}）` : message;
   }
   return "サーバーにつながりません。時間をおいて、もう一度お試しください";

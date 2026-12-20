@@ -1,0 +1,252 @@
+// イベントの読み書き（docs/テスト設計/01_リポジトリ.md 段階2 EVR、DB-08、docs/データ設計.md 2.4〜2.8、4章）。
+// CHECK 制約は、サーバーの処理を通さずに直接入れて確かめる（最後の守りなので）
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { CAPACITY_TOO_SMALL, EventsRepository, HAS_REGISTRATIONS } from "../src/events/events.repository.js";
+import { PrismaService } from "../src/prisma/prisma.service.js";
+import { truncateAll } from "./support/database.js";
+import { hoursFromNow, insertEvent, insertRegistration, insertUser } from "./support/events.js";
+
+let prisma: PrismaService;
+let repo: EventsRepository;
+let organizer: bigint;
+
+beforeAll(() => {
+  prisma = new PrismaService();
+  repo = new EventsRepository(prisma);
+});
+afterAll(async () => {
+  await prisma.$disconnect();
+});
+beforeEach(async () => {
+  await truncateAll(prisma);
+  organizer = await insertUser(prisma, "主催者");
+});
+
+const HOUR = 3_600_000;
+const MINUTE = 60_000;
+
+describe("カテゴリ", () => {
+  // DB-08
+  it("マイグレーションで入れた8つが、決めた順に並ぶ（テストで表を空にしても残る）", async () => {
+    const rows = await repo.categories();
+    expect(rows.map((c) => c.slug)).toEqual(["programming", "web", "data-ai", "infra", "design", "career", "business", "other"]);
+    expect(rows[0].name).toBe("プログラミング");
+  });
+});
+
+describe("CHECK 制約", () => {
+  // EVR-01
+  it.each([1, 1000])("定員 %i は入る", async (capacity) => {
+    await expect(insertEvent(prisma, organizer, { capacity })).resolves.toBeDefined();
+  });
+
+  it.each([0, 1001])("定員 %i は入らない", async (capacity) => {
+    await expect(insertEvent(prisma, organizer, { capacity })).rejects.toThrow(/events_capacity_check/);
+  });
+
+  // EVR-02
+  it("参加者数は定員を超えられない", async () => {
+    const id = await insertEvent(prisma, organizer, { capacity: 2 });
+    await expect(prisma.event.update({ where: { id }, data: { registeredCount: 2 } })).resolves.toBeDefined();
+    await expect(prisma.event.update({ where: { id }, data: { registeredCount: 3 } })).rejects.toThrow(/events_registered_count_check/);
+    await expect(prisma.event.update({ where: { id }, data: { registeredCount: -1 } })).rejects.toThrow(/events_registered_count_check/);
+  });
+
+  // EVR-03
+  /** 開始から length ミリ秒で終わるイベントを入れる */
+  const withLength = (length: number) => {
+    const startsAt = hoursFromNow(24);
+    return insertEvent(prisma, organizer, { startsAt, endsAt: new Date(startsAt.getTime() + length), deadlineAt: startsAt });
+  };
+
+  it("期間：7日ちょうどは入る", async () => {
+    await expect(withLength(7 * 24 * HOUR)).resolves.toBeDefined();
+  });
+
+  it.each([
+    ["終了＝開始", 0, /events_ends_after_starts_check/],
+    ["7日と1分", 7 * 24 * HOUR + MINUTE, /events_period_check/],
+  ])("期間：%s は入らない", async (_label, length, constraint) => {
+    await expect(withLength(length)).rejects.toThrow(constraint);
+  });
+
+  // EVR-04
+  it("締め切りは開始と同じまで", async () => {
+    const startsAt = hoursFromNow(24);
+    await expect(insertEvent(prisma, organizer, { startsAt, deadlineAt: startsAt })).resolves.toBeDefined();
+    await expect(
+      insertEvent(prisma, organizer, { startsAt, deadlineAt: new Date(startsAt.getTime() + MINUTE) }),
+    ).rejects.toThrow(/events_deadline_check/);
+  });
+
+  // EVR-05
+  it.each([
+    ["会場の形で会場が空", { format: "VENUE" as const, venue: null }, /events_venue_check/],
+    ["オンラインの形で URL が空", { format: "ONLINE" as const, venue: null, onlineUrl: null }, /events_online_url_check/],
+    ["中止なのに中止の日時が空", { status: "CANCELED" as const, canceledAt: null }, /events_canceled_at_check/],
+    ["中止でないのに中止の日時がある", { canceledAt: new Date() }, /events_canceled_at_check/],
+    ["公開中なのに公開の日時が空", { publishedAt: null }, /events_published_at_check/],
+  ])("%s の行は入らない", async (_label, overrides, constraint) => {
+    await expect(insertEvent(prisma, organizer, overrides)).rejects.toThrow(constraint);
+  });
+
+  // EVR-12
+  it("1人1イベントに申し込みの行は1行だけ", async () => {
+    const id = await insertEvent(prisma, organizer);
+    const user = await insertUser(prisma, "参加者");
+    await insertRegistration(prisma, id, user);
+    await expect(insertRegistration(prisma, id, user)).rejects.toThrow(/Unique constraint/);
+  });
+});
+
+describe("日時", () => {
+  // EVR-06（TZ-04、AC-2-3）
+  it("日本時間の 2027年1月10日 10:00 は、UTC で 01:00 として入り、読み直しても同じ", async () => {
+    const startsAt = new Date("2027-01-10T01:00:00.000Z");
+    const id = await insertEvent(prisma, organizer, { startsAt });
+    const rows = await prisma.$queryRaw<{ text: string }[]>`
+      SELECT starts_at::text AS text FROM events WHERE id = ${id}`;
+    expect(rows[0].text).toBe("2027-01-10 01:00:00+00");
+    expect((await repo.findById(id))?.startsAt.toISOString()).toBe("2027-01-10T01:00:00.000Z");
+  });
+});
+
+describe("直す・消す", () => {
+  // EVR-07
+  it("定員を今の参加者数より少なくできない。同じなら直る", async () => {
+    const id = await insertEvent(prisma, organizer);
+    for (const name of ["a", "b", "c"]) await insertRegistration(prisma, id, await insertUser(prisma, name));
+    expect(await repo.update(id, { capacity: 2 }, { startsAtChanged: false })).toBe(CAPACITY_TOO_SMALL);
+    expect((await repo.findById(id))?.capacity).toBe(10);
+    expect(await repo.update(id, { capacity: 3 }, { startsAtChanged: false })).toBe("ok");
+    expect((await repo.findById(id))?.capacity).toBe(3);
+  });
+
+  // EVR-08
+  it("申し込み中の人がいれば消せない。0人なら、タグとキャンセル済みの申し込みと一緒に消える", async () => {
+    const id = await insertEvent(prisma, organizer);
+    const user = await insertUser(prisma, "参加者");
+    await insertRegistration(prisma, id, user);
+    expect(await repo.delete(id)).toBe(HAS_REGISTRATIONS);
+    expect(await repo.findById(id)).not.toBeNull();
+
+    // キャンセルして0人にする（段階4のキャンセルと同じ結果）
+    await prisma.registration.updateMany({ where: { eventId: id }, data: { status: "CANCELED", canceledAt: new Date() } });
+    await prisma.event.update({ where: { id }, data: { registeredCount: 0 } });
+    await repo.update(id, { tags: ["react"] }, { startsAtChanged: false });
+
+    expect(await repo.delete(id)).toBe("ok");
+    expect(await repo.findById(id)).toBeNull();
+    expect(await prisma.registration.count()).toBe(0);
+    expect(await prisma.eventTag.count()).toBe(0);
+    expect(await prisma.tag.count()).toBe(1);
+  });
+
+  // EVR-11
+  it("タグはなければ作り、付け直すと前のつながりが消える。使わなくなったタグも残す", async () => {
+    const startsAt = hoursFromNow(24);
+    const id = await repo.create({
+      organizerId: organizer,
+      title: "題",
+      description: "説明",
+      categoryId: 1,
+      tags: ["react", "初心者"],
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + HOUR),
+      deadlineAt: startsAt,
+      format: "VENUE",
+      venue: "会場",
+      onlineUrl: null,
+      capacity: 10,
+      status: "PUBLISHED",
+      publishedAt: new Date(),
+    });
+    await repo.update(id, { tags: ["react", "vite"] }, { startsAtChanged: false });
+    expect((await repo.findById(id))?.tags.map((t) => t.tag.name)).toEqual(["react", "vite"]);
+    expect((await prisma.tag.findMany({ orderBy: { name: "asc" } })).map((t) => t.name)).toEqual(["react", "vite", "初心者"]);
+  });
+
+  // EVR-14
+  it("開始の日時を変えたときだけ、リマインダーを送った印を空に戻す", async () => {
+    const id = await insertEvent(prisma, organizer);
+    await insertRegistration(prisma, id, await insertUser(prisma, "参加者"));
+    await prisma.registration.updateMany({ data: { reminderSentAt: new Date() } });
+
+    await repo.update(id, { title: "新しい題" }, { startsAtChanged: false });
+    expect((await prisma.registration.findFirst())?.reminderSentAt).not.toBeNull();
+
+    const startsAt = hoursFromNow(48);
+    await repo.update(id, { startsAt, endsAt: new Date(startsAt.getTime() + HOUR), deadlineAt: startsAt }, { startsAtChanged: true });
+    expect((await prisma.registration.findFirst())?.reminderSentAt).toBeNull();
+  });
+});
+
+describe("一覧", () => {
+  // EVR-09
+  it("公開中を開始の早い順に20件ずつ。開始が同じものは ID の順で、同じものが2回出ない", async () => {
+    const sameStart = hoursFromNow(5);
+    const ids: bigint[] = [];
+    for (let i = 0; i < 19; i++) ids.push(await insertEvent(prisma, organizer, { startsAt: hoursFromNow(10 + i) }));
+    // 開始が同じ2件（ID の順になる）
+    ids.unshift(await insertEvent(prisma, organizer, { startsAt: sameStart }));
+    ids.splice(1, 0, await insertEvent(prisma, organizer, { startsAt: sameStart }));
+
+    const now = new Date();
+    const first = await repo.listPublished(now, null);
+    expect(first.rows).toHaveLength(20);
+    expect(first.next).not.toBeNull();
+    const second = await repo.listPublished(now, first.next);
+    expect(second.rows).toHaveLength(1);
+    expect(second.next).toBeNull();
+    expect([...first.rows, ...second.rows].map((r) => r.id)).toEqual(ids);
+  });
+
+  // EVR-10
+  it("下書き、中止、終わったものは出ない。終了の1分前のものは出る", async () => {
+    await insertEvent(prisma, organizer, { status: "DRAFT", publishedAt: null });
+    await insertEvent(prisma, organizer, { status: "CANCELED", canceledAt: new Date() });
+    const past = hoursFromNow(-3);
+    await insertEvent(prisma, organizer, { startsAt: past, endsAt: hoursFromNow(-1), deadlineAt: past });
+    const ongoing = await insertEvent(prisma, organizer, {
+      startsAt: past,
+      endsAt: new Date(Date.now() + MINUTE),
+      deadlineAt: past,
+    });
+    const { rows } = await repo.listPublished(new Date(), null);
+    expect(rows.map((r) => r.id)).toEqual([ongoing]);
+  });
+
+  it("申し込んでいるかは、渡した ID の中で、申し込み中のものだけ", async () => {
+    const a = await insertEvent(prisma, organizer);
+    const b = await insertEvent(prisma, organizer);
+    const user = await insertUser(prisma, "参加者");
+    await insertRegistration(prisma, a, user);
+    await insertRegistration(prisma, b, user);
+    await prisma.registration.updateMany({ where: { eventId: b }, data: { status: "CANCELED", canceledAt: new Date() } });
+    expect([...(await repo.registeredEventIds(user, [a, b]))]).toEqual([a]);
+  });
+});
+
+describe("タグの候補", () => {
+  // EVR-13
+  it("その文字で始まり、公開中のイベントに使われているものを、多い順に10件まで", async () => {
+    const tagged = async (tags: string[], status: "PUBLISHED" | "DRAFT" = "PUBLISHED") => {
+      const id = await insertEvent(prisma, organizer, status === "DRAFT" ? { status, publishedAt: null } : {});
+      await repo.update(id, { tags }, { startsAtChanged: false });
+    };
+    for (let i = 0; i < 3; i++) await tagged(["react"]);
+    await tagged(["redux"]);
+    await tagged(["remix"], "DRAFT");
+    expect(await repo.suggestTags("re")).toEqual(["react", "redux"]);
+
+    for (let i = 0; i < 3; i++) await tagged([`t${i}a`, `t${i}b`, `t${i}c`, `t${i}d`]);
+    expect(await repo.suggestTags("t")).toHaveLength(10);
+  });
+
+  it("% と _ は文字として扱う", async () => {
+    const id = await insertEvent(prisma, organizer);
+    await repo.update(id, { tags: ["a_b", "axb"] }, { startsAtChanged: false });
+    expect(await repo.suggestTags("a_")).toEqual(["a_b"]);
+    expect(await repo.suggestTags("%")).toEqual([]);
+  });
+});

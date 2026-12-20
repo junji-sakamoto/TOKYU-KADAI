@@ -7,6 +7,7 @@ import { AuthModule } from "./auth/auth.module.js";
 import { ApiErrorFilter } from "./common/api-error.filter.js";
 import { EnvModule } from "./common/env.module.js";
 import type { Env } from "./common/env.js";
+import { EventsModule } from "./events/events.module.js";
 import { UsersModule } from "./users/users.module.js";
 import { HealthController } from "./health/health.controller.js";
 import { PrismaModule } from "./prisma/prisma.module.js";
@@ -47,6 +48,7 @@ export class AppModule {
         PrismaModule,
         AuthModule,
         UsersModule,
+        EventsModule,
         ...frontendModule(options.frontendDir),
       ],
       controllers: [HealthController],

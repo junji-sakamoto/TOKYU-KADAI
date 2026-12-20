@@ -1,4 +1,4 @@
-// 段階1で本物にした呼び出し(docs/テスト設計/04_画面のロジック.md AP-17、18、20)。
+// 段階1・段階2で本物にした呼び出し(docs/テスト設計/04_画面のロジック.md AP-17、18、20〜23)。
 // fetch をまねにして、どの窓口をどう呼ぶかを確かめる
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./real-api";
@@ -68,10 +68,93 @@ describe("プロフィールの呼び出し", () => {
   });
 });
 
-describe("段階2より後の呼び出し", () => {
-  // AP-20
-  it("その人が主催するイベントの一覧は、まだ作っていない扱いのまま。fetch を呼ばない", async () => {
-    const error = await api.users.events("1").catch((e: unknown) => e);
+/** サーバーが返すイベント(段階8の項目はない) */
+const serverEvent = { id: "12", title: "React 入門", onlineUrl: null, isOrganizer: false, status: "PUBLISHED", availability: "OPEN" };
+
+describe("イベントの呼び出し", () => {
+  // AP-21
+  it("決めた窓口を、決めたメソッドで呼ぶ", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json(serverEvent)));
+    await api.events.get("12");
+    await api.events.update("12", { title: "新しい題" } as Parameters<typeof api.events.update>[1]);
+    await api.events.publish("12");
+    await api.events.cancel("12");
+    fetchMock.mockImplementationOnce(() => Promise.resolve(new Response(null, { status: 204 })));
+    await api.events.remove("12");
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json([])));
+    await api.categories();
+    await api.tags("ＲＥ #");
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json({ items: [], nextCursor: null })));
+    await api.users.events("2", "abc=");
+    await api.users.events("2");
+    expect(fetchMock.mock.calls.map(([url, init]) => `${init?.method} ${String(url)}`)).toEqual([
+      "GET /api/events/12",
+      "PATCH /api/events/12",
+      "POST /api/events/12/publish",
+      "POST /api/events/12/cancel",
+      "DELETE /api/events/12",
+      "GET /api/categories",
+      `GET /api/tags?prefix=${encodeURIComponent("ＲＥ #")}`,
+      "GET /api/users/2/events?cursor=abc%3D",
+      "GET /api/users/2/events",
+    ]);
+  });
+
+  it("作るときは、項目と publish を送る", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json(serverEvent, { status: 201 })));
+    const input = { title: "React 入門", capacity: 30 } as Parameters<typeof api.events.create>[0];
+    await api.events.create(input, true);
+    expect(firstCall()).toEqual({ method: "POST", url: "/api/events", body: { title: "React 入門", capacity: 30, publish: true } });
+  });
+
+  // AP-22
+  it("一覧は、条件がなければ本物を呼び、続きの印を付ける", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json({ items: [], nextCursor: null })));
+    await api.events.list({});
+    await api.events.list({ sort: "start" }, "next/1");
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(["/api/events", "/api/events?cursor=next%2F1"]);
+  });
+
+  it.each([[{ q: "react" }], [{ category: "web" }], [{ tag: ["react"] }], [{ sort: "new" as const }], [{ past: true }]])(
+    "検索の条件 %j があれば、段階3まで「まだ作っていない」。fetch を呼ばない",
+    async (query) => {
+      const error = await api.events.list(query).catch((e: unknown) => e);
+      expect((error as ApiError).code).toBe("NOT_IMPLEMENTED");
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  // AP-23
+  it("段階8で足す項目を、決まった値で埋める", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json(serverEvent)));
+    expect(await api.events.get("12")).toEqual({ ...serverEvent, questionCount: 0, canAnnounce: false, feedback: null });
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json({ items: [serverEvent], nextCursor: "n" })));
+    expect(await api.events.list({})).toEqual({
+      items: [{ ...serverEvent, questionCount: 0, canAnnounce: false, feedback: null }],
+      nextCursor: "n",
+    });
+  });
+
+  it.each([
+    ["主催者で、公開中で、受付中", { isOrganizer: true, status: "PUBLISHED", availability: "OPEN" }, true],
+    ["主催者で、公開中で、開催中", { isOrganizer: true, status: "PUBLISHED", availability: "ONGOING" }, true],
+    ["主催者で、公開中で、終了", { isOrganizer: true, status: "PUBLISHED", availability: "ENDED" }, false],
+    ["主催者で、中止", { isOrganizer: true, status: "CANCELED", availability: "CANCELED" }, false],
+    ["主催者で、下書き", { isOrganizer: true, status: "DRAFT", availability: "OPEN" }, false],
+    ["主催者でない", { isOrganizer: false, status: "PUBLISHED", availability: "OPEN" }, false],
+  ])("お知らせを送れるかは決まりどおりに計算する：%s", async (_label, fields, expected) => {
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json({ ...serverEvent, ...fields })));
+    expect((await api.events.get("12")).canAnnounce).toBe(expected);
+  });
+});
+
+describe("段階3より後の呼び出し", () => {
+  // AP-20(段階2で書き換え)
+  it.each([
+    ["申し込み", () => api.registrations.register("1")],
+    ["主催するイベント", () => api.organizer.events("draft")],
+  ])("%s は、まだ作っていない扱いのまま。fetch を呼ばない", async (_label, call) => {
+    const error = await call().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).code).toBe("NOT_IMPLEMENTED");
     expect(fetchMock).not.toHaveBeenCalled();

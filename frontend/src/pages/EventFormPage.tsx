@@ -1,13 +1,14 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useRef, useState } from "react";
-import { type Resolver, useForm, useWatch } from "react-hook-form";
+import { Controller, type Resolver, useForm, useWatch } from "react-hook-form";
 import { useBlocker, useNavigate, useParams } from "react-router";
 import { api } from "../api";
 import { useCategories, useEvent } from "../api/queries";
 import { ApiError, errorMessage, type EventInput, type EventItem } from "../api/types";
 import { BackLink } from "../components/BackLink";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { DateTimeInput } from "../components/DateTimeInput";
 import { FormField } from "../components/FormField";
 import { QueryPending } from "../components/QueryPending";
 import { useToast } from "../components/toast-context";
@@ -98,10 +99,13 @@ function EventForm({ event }: { event?: EventItem }) {
       void queryClient.invalidateQueries({ queryKey: ["organizer"] });
       navigate(`/events/${result.id}`, { replace: true });
     } catch (e) {
+      // 項目ごとの文言は、その欄の下に出す(定員が少なすぎるなど。UI-18)
       if (e instanceof ApiError && e.fields) {
         for (const [name, m] of Object.entries(e.fields))
           form.setError(name as keyof EventFormValues, { message: m[0] }, { shouldFocus: true });
-      } else toast(errorMessage(e), "error");
+      }
+      // 直せない理由(始まった、中止した)は、サーバーの文言で出す(UI-19)
+      else toast(errorMessage(e, { useServerMessage: true }), "error");
     }
   };
 
@@ -161,19 +165,45 @@ function EventForm({ event }: { event?: EventItem }) {
         <div className="grid gap-5 sm:grid-cols-3">
           <FormField label="開始の日時" required error={errors.startsAt?.message}>
             {(p) => (
-              <input
-                {...p}
-                {...form.register("startsAt", { onChange: (e) => onStartChange(e.target.value) })}
-                type="datetime-local"
-                className="input"
+              <Controller
+                control={form.control}
+                name="startsAt"
+                render={({ field }) => (
+                  <DateTimeInput
+                    label="開始の日時"
+                    fieldProps={p}
+                    value={field.value}
+                    onBlur={field.onBlur}
+                    onChange={(v) => {
+                      field.onChange(v);
+                      onStartChange(v);
+                    }}
+                  />
+                )}
               />
             )}
           </FormField>
           <FormField label="終了の日時" required error={errors.endsAt?.message}>
-            {(p) => <input {...p} {...form.register("endsAt")} type="datetime-local" className="input" />}
+            {(p) => (
+              <Controller
+                control={form.control}
+                name="endsAt"
+                render={({ field }) => (
+                  <DateTimeInput label="終了の日時" fieldProps={p} value={field.value} onBlur={field.onBlur} onChange={field.onChange} />
+                )}
+              />
+            )}
           </FormField>
           <FormField label="申込の締め切り" hint="空のときは開始の日時が締め切りになります" error={errors.deadlineAt?.message}>
-            {(p) => <input {...p} {...form.register("deadlineAt")} type="datetime-local" className="input" />}
+            {(p) => (
+              <Controller
+                control={form.control}
+                name="deadlineAt"
+                render={({ field }) => (
+                  <DateTimeInput label="申込の締め切り" fieldProps={p} value={field.value} onBlur={field.onBlur} onChange={field.onChange} />
+                )}
+              />
+            )}
           </FormField>
         </div>
 

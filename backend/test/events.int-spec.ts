@@ -1,0 +1,316 @@
+// イベントの窓口（docs/テスト設計/03_窓口.md 段階2 EA、docs/機能定義書/02_イベント.md 7章、受け入れ条件 AC-2-1〜AC-2-10）。
+// 申し込みの窓口は段階4なので、申し込みがある場面は、申し込みの行と参加者数を直接入れて作る
+import request from "supertest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { PrismaService } from "../src/prisma/prisma.service.js";
+import { cookieHeader } from "./support/cookies.js";
+import { truncateAll } from "./support/database.js";
+import { hoursFromNow, insertEvent, insertRegistration } from "./support/events.js";
+import { createTestApp, TEST_INVITE_CODE, TEST_ORIGIN } from "./support/test-app.js";
+
+type TestApp = Awaited<ReturnType<typeof createTestApp>>;
+let t: TestApp;
+let prisma: PrismaService;
+
+beforeAll(async () => {
+  t = await createTestApp();
+  prisma = new PrismaService();
+});
+afterAll(async () => {
+  await t.app.close();
+  await prisma.$disconnect();
+});
+beforeEach(async () => {
+  await truncateAll(prisma);
+});
+
+type Account = { cookie: string; id: string };
+
+/** 登録して、Cookie と自分の ID を返す */
+async function signup(email: string, displayName = "太郎"): Promise<Account> {
+  const response = await request(t.server)
+    .post("/api/auth/register")
+    .set("Origin", TEST_ORIGIN)
+    .send({ inviteCode: TEST_INVITE_CODE, email, displayName, password: "abc12345" });
+  return { cookie: cookieHeader(response), id: response.body.id as string };
+}
+
+const get = (who: Account, path: string) => request(t.server).get(path).set("Cookie", who.cookie);
+const send = (who: Account, method: "post" | "patch" | "delete", path: string, body?: object) =>
+  request(t.server)[method](path).set("Origin", TEST_ORIGIN).set("Cookie", who.cookie).send(body);
+
+/** 作るときの本文。開始は明日 */
+function eventBody(overrides: Record<string, unknown> = {}) {
+  const startsAt = hoursFromNow(24);
+  return {
+    title: "React 入門ハンズオン",
+    description: "はじめて React を触る人向けの勉強会です。",
+    categoryId: 1,
+    tags: ["react", "初心者"],
+    startsAt: startsAt.toISOString(),
+    endsAt: new Date(startsAt.getTime() + 2 * 3_600_000).toISOString(),
+    deadlineAt: null,
+    format: "VENUE",
+    venue: "渋谷〇〇ビル 5F",
+    onlineUrl: null,
+    capacity: 30,
+    publish: true,
+    ...overrides,
+  };
+}
+
+async function createEvent(who: Account, overrides: Record<string, unknown> = {}): Promise<string> {
+  const response = await send(who, "post", "/api/events", eventBody(overrides));
+  expect(response.status).toBe(201);
+  return response.body.id as string;
+}
+
+let organizer: Account;
+let other: Account;
+beforeEach(async () => {
+  organizer = await signup("organizer@example.com", "主催者");
+  other = await signup("other@example.com", "ほかの人");
+});
+
+describe("ログインと送り元", () => {
+  // EA-01
+  it.each([
+    ["GET", "/api/categories"],
+    ["GET", "/api/tags?prefix=r"],
+    ["GET", "/api/events"],
+    ["POST", "/api/events"],
+    ["GET", "/api/events/1"],
+    ["PATCH", "/api/events/1"],
+    ["POST", "/api/events/1/publish"],
+    ["POST", "/api/events/1/cancel"],
+    ["DELETE", "/api/events/1"],
+    ["GET", "/api/users/1/events"],
+  ])("ログインしていなければ %s %s は 401", async (method, path) => {
+    const response = await request(t.server)[method.toLowerCase() as "get"](path).set("Origin", TEST_ORIGIN);
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe("AUTH_REQUIRED");
+  });
+
+  // EA-02
+  it.each([
+    ["post", "/api/events"],
+    ["patch", "/api/events/1"],
+    ["post", "/api/events/1/publish"],
+    ["post", "/api/events/1/cancel"],
+    ["delete", "/api/events/1"],
+  ] as const)("送り元がなければ %s %s は 403", async (method, path) => {
+    const response = await request(t.server)[method](path).set("Cookie", organizer.cookie).send(eventBody());
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe("ORIGIN_NOT_ALLOWED");
+  });
+});
+
+describe("作る・公開する", () => {
+  // EA-03（AC-2-1）
+  it("下書きで作り、公開すると一覧に出る", async () => {
+    const created = await send(organizer, "post", "/api/events", eventBody({ publish: false }));
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ status: "DRAFT", isOrganizer: true, organizer: { displayName: "主催者" } });
+    expect((await get(organizer, "/api/events")).body.items).toEqual([]);
+
+    const published = await send(organizer, "post", `/api/events/${created.body.id}/publish`);
+    expect(published.status).toBe(200);
+    expect(published.body).toMatchObject({ status: "PUBLISHED", availability: "OPEN" });
+    expect((await get(other, "/api/events")).body.items.map((e: { id: string }) => e.id)).toEqual([created.body.id]);
+  });
+
+  // EA-04（AC-2-3）
+  it("日本時間の 2027年1月10日 10:00 は、データベースに UTC の 01:00 で入る", async () => {
+    // 作るときは開始が今より後であることを確かめるので、その日より前に流したときだけ窓口で作る。
+    // その日を過ぎたら、同じ時刻の扱いはリポジトリのテスト（EVR-06）で確かめ続ける
+    const startsAt = "2027-01-10T01:00:00.000Z";
+    if (Date.now() >= Date.parse(startsAt)) return;
+    const id = await createEvent(organizer, { startsAt, endsAt: "2027-01-10T03:00:00.000Z" });
+    const rows = await prisma.$queryRaw<{ text: string }[]>`SELECT starts_at::text AS text FROM events WHERE id = ${BigInt(id)}`;
+    expect(rows[0].text).toBe("2027-01-10 01:00:00+00");
+    expect((await get(other, `/api/events/${id}`)).body.startsAt).toBe(startsAt);
+  });
+
+  // EA-17
+  it("入力が違えば、項目ごとの文言を返す", async () => {
+    const response = await send(organizer, "post", "/api/events", eventBody({ title: "", capacity: 0 }));
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("VALIDATION_FAILED");
+    expect(Object.keys(response.body.error.fields).sort()).toEqual(["capacity", "title"]);
+  });
+});
+
+describe("見せ分け", () => {
+  // EA-05（AC-2-2）
+  it("ほかの人の下書きは、詳細も一覧も見つからない", async () => {
+    const id = await createEvent(organizer, { publish: false });
+    const detail = await get(other, `/api/events/${id}`);
+    expect(detail.status).toBe(404);
+    expect(detail.body.error.code).toBe("NOT_FOUND");
+    expect((await get(other, "/api/events")).body.items).toEqual([]);
+    expect((await get(other, `/api/users/${organizer.id}/events`)).body.items).toEqual([]);
+    expect((await get(organizer, `/api/events/${id}`)).status).toBe(200);
+  });
+
+  // EA-11（AC-2-9）
+  it("オンラインの参加用の URL は、主催者と申し込み中の人にだけ返す", async () => {
+    const url = "https://meet.example.com/abc";
+    const id = await createEvent(organizer, { format: "ONLINE", venue: null, onlineUrl: url });
+    const registered = await signup("registered@example.com", "参加者");
+    await insertRegistration(prisma, BigInt(id), BigInt(registered.id));
+
+    expect((await get(organizer, `/api/events/${id}`)).body.onlineUrl).toBe(url);
+    expect((await get(registered, `/api/events/${id}`)).body).toMatchObject({ onlineUrl: url, isRegistered: true });
+    expect((await get(other, `/api/events/${id}`)).body).toMatchObject({ onlineUrl: null, isRegistered: false });
+    expect((await get(other, "/api/events")).body.items[0].onlineUrl).toBeNull();
+    expect((await get(registered, "/api/events")).body.items[0].onlineUrl).toBe(url);
+  });
+
+  // EA-12（AC-2-10）
+  it("タイトルと説明の HTML は、文字のまま返す", async () => {
+    const script = "<script>alert(1)</script>";
+    const id = await createEvent(organizer, { title: script, description: `${script}\n<b>太字</b>` });
+    const response = await get(other, `/api/events/${id}`);
+    expect(response.headers["content-type"]).toMatch(/^application\/json/);
+    expect(response.body.title).toBe(script);
+    expect(response.body.description).toBe(`${script}\n<b>太字</b>`);
+  });
+});
+
+describe("主催者だけの操作", () => {
+  // EA-06（AC-2-5）
+  it("主催者でない人は、窓口を直接呼んでも断られ、データは変わらない", async () => {
+    const id = await createEvent(organizer);
+    expect((await get(other, `/api/events/${id}`)).body.isOrganizer).toBe(false);
+    for (const [method, path, body] of [
+      ["patch", `/api/events/${id}`, { title: "乗っ取り" }],
+      ["post", `/api/events/${id}/publish`, undefined],
+      ["post", `/api/events/${id}/cancel`, undefined],
+      ["delete", `/api/events/${id}`, undefined],
+    ] as const) {
+      const response = await send(other, method, path, body);
+      expect(response.status, `${method} ${path}`).toBe(403);
+      expect(response.body.error.code).toBe("FORBIDDEN");
+    }
+    expect((await get(organizer, `/api/events/${id}`)).body).toMatchObject({ title: "React 入門ハンズオン", status: "PUBLISHED" });
+  });
+
+  // EA-07（AC-2-6）
+  it("定員を今の参加者数より少なくできない", async () => {
+    const id = await createEvent(organizer);
+    for (const name of ["a", "b", "c"]) {
+      const user = await signup(`${name}@example.com`, name);
+      await insertRegistration(prisma, BigInt(id), BigInt(user.id));
+    }
+    const tooSmall = await send(organizer, "patch", `/api/events/${id}`, { capacity: 2 });
+    expect(tooSmall.status).toBe(409);
+    expect(tooSmall.body.error).toMatchObject({
+      code: "CAPACITY_TOO_SMALL",
+      fields: { capacity: ["定員は、今の参加者数（3人）より少なくできません"] },
+    });
+    const same = await send(organizer, "patch", `/api/events/${id}`, { capacity: 3 });
+    expect(same.status).toBe(200);
+    expect(same.body).toMatchObject({ capacity: 3, remainingSeats: 0, availability: "FULL" });
+  });
+
+  // EA-08（AC-2-7）
+  it("申し込みがあれば消せず、中止はできる", async () => {
+    const id = await createEvent(organizer);
+    await insertRegistration(prisma, BigInt(id), BigInt(other.id));
+    const removed = await send(organizer, "delete", `/api/events/${id}`);
+    expect(removed.status).toBe(409);
+    expect(removed.body.error.code).toBe("HAS_REGISTRATIONS");
+
+    const canceled = await send(organizer, "post", `/api/events/${id}/cancel`);
+    expect(canceled.status).toBe(200);
+    expect(canceled.body).toMatchObject({ status: "CANCELED", availability: "CANCELED", registeredCount: 1 });
+    // 中止のあとは直せず、一覧にも出ない
+    expect((await send(organizer, "patch", `/api/events/${id}`, { title: "x" })).status).toBe(409);
+    expect((await get(other, "/api/events")).body.items).toEqual([]);
+  });
+
+  // EA-09
+  it("申し込みがなければ消せる", async () => {
+    const id = await createEvent(organizer);
+    expect((await send(organizer, "delete", `/api/events/${id}`)).status).toBe(204);
+    expect((await get(organizer, `/api/events/${id}`)).status).toBe(404);
+  });
+
+  it("直すと、送った項目だけが変わる", async () => {
+    const id = await createEvent(organizer);
+    const response = await send(organizer, "patch", `/api/events/${id}`, { title: "新しい題", tags: ["vite"] });
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ title: "新しい題", tags: ["vite"], venue: "渋谷〇〇ビル 5F", capacity: 30 });
+  });
+});
+
+describe("タグとカテゴリ", () => {
+  // EA-10（AC-2-8）
+  it("React と react は同じタグになり、6つは付けられない", async () => {
+    const a = await createEvent(organizer, { tags: ["React"] });
+    const b = await createEvent(organizer, { tags: ["ＲＥＡＣＴ"] });
+    expect((await get(other, `/api/events/${a}`)).body.tags).toEqual(["react"]);
+    expect((await get(other, `/api/events/${b}`)).body.tags).toEqual(["react"]);
+    expect(await prisma.tag.count()).toBe(1);
+
+    const six = await send(organizer, "post", "/api/events", eventBody({ tags: ["a", "b", "c", "d", "e", "f"] }));
+    expect(six.status).toBe(400);
+    expect(six.body.error.fields).toEqual({ tags: ["タグは5つまでです"] });
+  });
+
+  // EA-14
+  it("カテゴリは8つを決めた順に返し、タグの候補は正規化して前の一致で探す", async () => {
+    const categories = await get(other, "/api/categories");
+    expect(categories.status).toBe(200);
+    expect(categories.body).toHaveLength(8);
+    expect(categories.body[0]).toEqual({ id: 1, slug: "programming", name: "プログラミング" });
+
+    await createEvent(organizer, { tags: ["react", "redux", "vite"] });
+    expect((await get(other, "/api/tags?prefix=Re")).body).toEqual(["react", "redux"]);
+    expect((await get(other, `/api/tags?prefix=${encodeURIComponent("ＲＥ")}`)).body).toEqual(["react", "redux"]);
+  });
+});
+
+describe("一覧とほかの人の主催の一覧", () => {
+  // EA-13
+  it("20件ずつ返し、続きの印で次を読む。読めない印は 400", async () => {
+    const organizerId = BigInt(organizer.id);
+    for (let i = 0; i < 21; i++) await insertEvent(prisma, organizerId, { startsAt: hoursFromNow(10 + i) });
+    const first = await get(other, "/api/events");
+    expect(first.body.items).toHaveLength(20);
+    expect(typeof first.body.nextCursor).toBe("string");
+    const second = await get(other, `/api/events?cursor=${encodeURIComponent(first.body.nextCursor)}`);
+    expect(second.body.items).toHaveLength(1);
+    expect(second.body.nextCursor).toBeNull();
+
+    const broken = await get(other, "/api/events?cursor=abc");
+    expect(broken.status).toBe(400);
+    expect(broken.body.error.code).toBe("BAD_REQUEST");
+  });
+
+  // EA-15
+  it("その人が主催する、これからの公開中だけ。いない人は 404", async () => {
+    const organizerId = BigInt(organizer.id);
+    const upcoming = await insertEvent(prisma, organizerId);
+    const past = hoursFromNow(-3);
+    await insertEvent(prisma, organizerId, { startsAt: past, endsAt: hoursFromNow(-1), deadlineAt: past });
+    await insertEvent(prisma, organizerId, { status: "DRAFT", publishedAt: null });
+    await insertEvent(prisma, organizerId, { status: "CANCELED", canceledAt: new Date() });
+    await insertEvent(prisma, BigInt(other.id));
+
+    const response = await get(other, `/api/users/${organizer.id}/events`);
+    expect(response.status).toBe(200);
+    expect(response.body.items.map((e: { id: string }) => e.id)).toEqual([String(upcoming)]);
+    expect((await get(other, "/api/users/999999/events")).status).toBe(404);
+  });
+
+  // EA-16
+  it.each([
+    ["/api/events/abc", 400],
+    ["/api/events/1.5", 400],
+    ["/api/events/999999", 404],
+    ["/api/users/abc/events", 400],
+  ])("%s は %i", async (path, status) => {
+    expect((await get(other, path)).status).toBe(status);
+  });
+});
