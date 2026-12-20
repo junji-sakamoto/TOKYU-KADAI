@@ -24,6 +24,8 @@ export type EventPage = { rows: EventRow[]; next: Cursor | null };
 export const CAPACITY_TOO_SMALL = "capacityTooSmall" as const;
 /** 申し込み中の人がいるので消せない */
 export const HAS_REGISTRATIONS = "hasRegistrations" as const;
+/** 直そうとしたときに、もう中止か開始済みだった */
+export const NOT_OPEN = "notOpen" as const;
 
 /** イベント、タグ、カテゴリの読み書き（docs/データ設計.md 2.4〜2.8、4章。観点表 01 EVR） */
 @Injectable()
@@ -57,19 +59,25 @@ export class EventsRepository {
   /**
    * 送られた項目だけを直す（機能定義書 02 4.4、データ設計 4.4）。
    * 定員は「今の参加者数より少なくない」ときだけ変える条件付きの UPDATE にする。直している最中に申し込みが増えても守られる。
+   * 中止しておらず、まだ始まっていないときだけ直す（確かめたあとに別の操作で中止・開始されても書き換えない）。
    * 開始の日時を変えたら、申し込みの「リマインダーを送った」印を空に戻す。タグは、つながりをすべて消してから付け直す
    */
   async update(
     id: bigint,
     data: Partial<EventData>,
-    options: { startsAtChanged: boolean },
-  ): Promise<"ok" | typeof CAPACITY_TOO_SMALL> {
+    options: { startsAtChanged: boolean; now: Date },
+  ): Promise<"ok" | typeof CAPACITY_TOO_SMALL | typeof NOT_OPEN> {
     const { tags, ...event } = data;
     return this.prisma.$transaction(async (tx) => {
+      const open: Prisma.EventWhereInput = { id, status: { not: "CANCELED" }, startsAt: { gt: options.now } };
       const where: Prisma.EventWhereInput =
-        event.capacity === undefined ? { id } : { id, registeredCount: { lte: event.capacity } };
+        event.capacity === undefined ? open : { ...open, registeredCount: { lte: event.capacity } };
       const { count } = await tx.event.updateMany({ where, data: event });
-      if (count === 0) return CAPACITY_TOO_SMALL;
+      if (count === 0) {
+        // どちらの条件で止まったかを見分ける
+        const stillOpen = await tx.event.count({ where: open });
+        return stillOpen > 0 ? CAPACITY_TOO_SMALL : NOT_OPEN;
+      }
       if (options.startsAtChanged) {
         await tx.registration.updateMany({ where: { eventId: id }, data: { reminderSentAt: null } });
       }

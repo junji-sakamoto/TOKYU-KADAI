@@ -1,7 +1,7 @@
 // イベントの読み書き（docs/テスト設計/01_リポジトリ.md 段階2 EVR、DB-08、docs/データ設計.md 2.4〜2.8、4章）。
 // CHECK 制約は、サーバーの処理を通さずに直接入れて確かめる（最後の守りなので）
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { CAPACITY_TOO_SMALL, EventsRepository, HAS_REGISTRATIONS } from "../src/events/events.repository.js";
+import { CAPACITY_TOO_SMALL, EventsRepository, HAS_REGISTRATIONS, NOT_OPEN } from "../src/events/events.repository.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
 import { truncateAll } from "./support/database.js";
 import { hoursFromNow, insertEvent, insertRegistration, insertUser } from "./support/events.js";
@@ -116,9 +116,9 @@ describe("直す・消す", () => {
   it("定員を今の参加者数より少なくできない。同じなら直る", async () => {
     const id = await insertEvent(prisma, organizer);
     for (const name of ["a", "b", "c"]) await insertRegistration(prisma, id, await insertUser(prisma, name));
-    expect(await repo.update(id, { capacity: 2 }, { startsAtChanged: false })).toBe(CAPACITY_TOO_SMALL);
+    expect(await repo.update(id, { capacity: 2 }, { startsAtChanged: false, now: new Date() })).toBe(CAPACITY_TOO_SMALL);
     expect((await repo.findById(id))?.capacity).toBe(10);
-    expect(await repo.update(id, { capacity: 3 }, { startsAtChanged: false })).toBe("ok");
+    expect(await repo.update(id, { capacity: 3 }, { startsAtChanged: false, now: new Date() })).toBe("ok");
     expect((await repo.findById(id))?.capacity).toBe(3);
   });
 
@@ -133,7 +133,7 @@ describe("直す・消す", () => {
     // キャンセルして0人にする（段階4のキャンセルと同じ結果）
     await prisma.registration.updateMany({ where: { eventId: id }, data: { status: "CANCELED", canceledAt: new Date() } });
     await prisma.event.update({ where: { id }, data: { registeredCount: 0 } });
-    await repo.update(id, { tags: ["react"] }, { startsAtChanged: false });
+    await repo.update(id, { tags: ["react"] }, { startsAtChanged: false, now: new Date() });
 
     expect(await repo.delete(id)).toBe("ok");
     expect(await repo.findById(id)).toBeNull();
@@ -161,7 +161,7 @@ describe("直す・消す", () => {
       status: "PUBLISHED",
       publishedAt: new Date(),
     });
-    await repo.update(id, { tags: ["react", "vite"] }, { startsAtChanged: false });
+    await repo.update(id, { tags: ["react", "vite"] }, { startsAtChanged: false, now: new Date() });
     expect((await repo.findById(id))?.tags.map((t) => t.tag.name)).toEqual(["react", "vite"]);
     expect((await prisma.tag.findMany({ orderBy: { name: "asc" } })).map((t) => t.name)).toEqual(["react", "vite", "初心者"]);
   });
@@ -172,12 +172,23 @@ describe("直す・消す", () => {
     await insertRegistration(prisma, id, await insertUser(prisma, "参加者"));
     await prisma.registration.updateMany({ data: { reminderSentAt: new Date() } });
 
-    await repo.update(id, { title: "新しい題" }, { startsAtChanged: false });
+    await repo.update(id, { title: "新しい題" }, { startsAtChanged: false, now: new Date() });
     expect((await prisma.registration.findFirst())?.reminderSentAt).not.toBeNull();
 
     const startsAt = hoursFromNow(48);
-    await repo.update(id, { startsAt, endsAt: new Date(startsAt.getTime() + HOUR), deadlineAt: startsAt }, { startsAtChanged: true });
+    await repo.update(id, { startsAt, endsAt: new Date(startsAt.getTime() + HOUR), deadlineAt: startsAt }, { startsAtChanged: true, now: new Date() });
     expect((await prisma.registration.findFirst())?.reminderSentAt).toBeNull();
+  });
+
+  // EVR-15（Claude のレビューの指摘）
+  it("中止・開始済みのイベントは、確かめたあとでも書き換えない", async () => {
+    const canceled = await insertEvent(prisma, organizer, { status: "CANCELED", canceledAt: new Date() });
+    const started = await insertEvent(prisma, organizer, { startsAt: hoursFromNow(-1) });
+    for (const id of [canceled, started]) {
+      expect(await repo.update(id, { title: "書き換え" }, { startsAtChanged: false, now: new Date() })).toBe(NOT_OPEN);
+      expect(await repo.update(id, { capacity: 20 }, { startsAtChanged: false, now: new Date() })).toBe(NOT_OPEN);
+      expect((await repo.findById(id))?.title).toBe("React 入門");
+    }
   });
 });
 
@@ -232,7 +243,7 @@ describe("タグの候補", () => {
   it("その文字で始まり、公開中のイベントに使われているものを、多い順に10件まで", async () => {
     const tagged = async (tags: string[], status: "PUBLISHED" | "DRAFT" = "PUBLISHED") => {
       const id = await insertEvent(prisma, organizer, status === "DRAFT" ? { status, publishedAt: null } : {});
-      await repo.update(id, { tags }, { startsAtChanged: false });
+      await repo.update(id, { tags }, { startsAtChanged: false, now: new Date() });
     };
     for (let i = 0; i < 3; i++) await tagged(["react"]);
     await tagged(["redux"]);
@@ -245,7 +256,7 @@ describe("タグの候補", () => {
 
   it("% と _ は文字として扱う", async () => {
     const id = await insertEvent(prisma, organizer);
-    await repo.update(id, { tags: ["a_b", "axb"] }, { startsAtChanged: false });
+    await repo.update(id, { tags: ["a_b", "axb"] }, { startsAtChanged: false, now: new Date() });
     expect(await repo.suggestTags("a_")).toEqual(["a_b"]);
     expect(await repo.suggestTags("%")).toEqual([]);
   });

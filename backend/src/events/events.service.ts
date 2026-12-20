@@ -6,6 +6,7 @@ import { type Availability, computeAvailability } from "./availability.js";
 import { decodeCursor, encodeCursor } from "./cursor.js";
 import {
   CAPACITY_TOO_SMALL,
+  NOT_OPEN,
   type Category,
   type EventPage,
   type EventRow,
@@ -116,9 +117,7 @@ export class EventsService {
   async update(viewerId: bigint, id: bigint, body: unknown): Promise<EventView> {
     const row = await this.findOwn(viewerId, id);
     const now = new Date();
-    if (row.status === "CANCELED" || row.startsAt.getTime() <= now.getTime()) {
-      throw new ApiError(409, "EVENT_NOT_OPEN", "開始したイベント、中止したイベントは直せません");
-    }
+    if (row.status === "CANCELED" || row.startsAt.getTime() <= now.getTime()) throw notOpenError();
     const patch = parseBody(updateEventSchema, body);
 
     // 締め切りを空にしていたイベント（締め切り＝開始）は、開始を変えたら締め切りも合わせる
@@ -145,7 +144,9 @@ export class EventsService {
     if (patch.categoryId !== undefined) await this.requireCategory(merged.categoryId);
     if (merged.capacity < row.registeredCount) throw capacityError(row.registeredCount);
 
-    const result = await this.events.update(id, changedFields(row, merged), { startsAtChanged });
+    const result = await this.events.update(id, changedFields(row, merged), { startsAtChanged, now });
+    // 確かめたあとに中止・開始されたときは、条件付きの UPDATE が止める
+    if (result === NOT_OPEN) throw notOpenError();
     // 確かめたあとに申し込みが増えたときも、条件付きの UPDATE が止める
     if (result === CAPACITY_TOO_SMALL) {
       const latest = await this.events.findById(id);
@@ -233,6 +234,10 @@ function startsAtError(message: string): ApiError {
 function capacityError(registeredCount: number): ApiError {
   const message = `定員は、今の参加者数（${registeredCount}人）より少なくできません`;
   return new ApiError(409, "CAPACITY_TOO_SMALL", message, { capacity: [message] });
+}
+
+function notOpenError(): ApiError {
+  return new ApiError(409, "EVENT_NOT_OPEN", "開始したイベント、中止したイベントは直せません");
 }
 
 /** 今の値と違う項目だけを取り出す（変えていない項目は UPDATE に入れない） */

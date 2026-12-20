@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import { ApiError } from "../common/api-error.js";
 import type { UsersRepository } from "../users/users.repository.js";
-import { CAPACITY_TOO_SMALL, type EventRow, type EventsRepository, HAS_REGISTRATIONS } from "./events.repository.js";
+import { CAPACITY_TOO_SMALL, type EventRow, type EventsRepository, HAS_REGISTRATIONS, NOT_OPEN } from "./events.repository.js";
 import { EventsService } from "./events.service.js";
 
 const NOW = new Date("2027-01-01T00:00:00.000Z");
@@ -212,12 +212,12 @@ describe("直す", () => {
 
   it("変えた項目だけを保存し、開始を変えたことを知らせる。締め切りが空だったものは開始に合わせる", async () => {
     await service.update(ORGANIZER, 10n, { startsAt: hours(25).toISOString() });
-    expect(repo.update).toHaveBeenCalledWith(10n, { startsAt: hours(25), deadlineAt: hours(25) }, { startsAtChanged: true });
+    expect(repo.update).toHaveBeenCalledWith(10n, { startsAt: hours(25), deadlineAt: hours(25) }, { startsAtChanged: true, now: expect.any(Date) });
   });
 
   it("タイトルだけなら、開始は変えたことにしない", async () => {
     await service.update(ORGANIZER, 10n, { title: "新しい題" });
-    expect(repo.update).toHaveBeenCalledWith(10n, { title: "新しい題" }, { startsAtChanged: false });
+    expect(repo.update).toHaveBeenCalledWith(10n, { title: "新しい題" }, { startsAtChanged: false, now: expect.any(Date) });
   });
 
   // EVS-10
@@ -250,6 +250,15 @@ describe("直す", () => {
     expect(await failure(service.update(ORGANIZER, 10n, { capacity: 3 }))).toMatchObject({
       status: 409,
       fields: { capacity: ["定員は、今の参加者数（4人）より少なくできません"] },
+    });
+  });
+
+  // EVS-17（Claude のレビューの指摘）
+  it("確かめたあとに中止・開始されたら、条件付きの UPDATE の結果で断る", async () => {
+    repo.update.mockResolvedValue(NOT_OPEN);
+    expect(await failure(service.update(ORGANIZER, 10n, { title: "新しい題" }))).toMatchObject({
+      status: 409,
+      code: "EVENT_NOT_OPEN",
     });
   });
 });
