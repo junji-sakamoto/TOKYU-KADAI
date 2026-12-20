@@ -26,7 +26,7 @@ function Sample({ initial = "", onChange }: { initial?: string; onChange: (v: st
   );
 }
 
-const dateField = () => screen.getByLabelText("開始の日時");
+const dateField = () => screen.getByRole("textbox", { name: "開始の日時" });
 const timeField = () => screen.getByRole("combobox", { name: "開始の日時の時刻" });
 
 describe("DateTimeInput", () => {
@@ -64,12 +64,12 @@ describe("DateTimeInput", () => {
   // UI-22
   it("15分の刻みにない時刻も選ばれたまま見せる。外から入れた値に合わせる", async () => {
     render(<Sample initial="2027-01-10T10:07" onChange={vi.fn<(v: string) => void>()} />);
-    expect(dateField()).toHaveValue("2027-01-10");
+    expect(dateField()).toHaveValue("2027/01/10");
     expect(timeField()).toHaveValue("10:07");
     expect(screen.getAllByRole("option")).toHaveLength(98);
 
     await userEvent.click(screen.getByRole("button", { name: "外から入れる" }));
-    expect(dateField()).toHaveValue("2027-02-01");
+    expect(dateField()).toHaveValue("2027/02/01");
     expect(timeField()).toHaveValue("09:00");
   });
 });

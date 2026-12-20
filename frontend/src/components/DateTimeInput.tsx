@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DatePicker } from "./DatePicker";
 
 /** 15分ごとの時刻(00:00〜23:45 の96個) */
 const TIMES = Array.from({ length: 96 }, (_, i) => {
@@ -13,7 +14,7 @@ function split(value: string): { date: string; time: string } {
 }
 
 /**
- * 日時の入力欄。日付(カレンダー。日を押すと閉じる)と、15分ごとの時刻の一覧に分ける(CR-006)。
+ * 日時の入力欄。日付(自前のカレンダー。CR-007)と、15分ごとの時刻の一覧に分ける(CR-006)。
  * 値は日本時間の "2027-01-10T10:00"。両方そろったときだけ値を渡し、片方だけなら "" を渡す
  */
 export function DateTimeInput({
@@ -51,14 +52,12 @@ export function DateTimeInput({
 
   return (
     <div className="flex flex-wrap gap-2">
-      <input
-        {...fieldProps}
-        type="date"
-        max="9999-12-31"
+      <DatePicker
+        label={label}
+        fieldProps={fieldProps}
         value={parts.date}
-        onChange={(e) => change({ ...parts, date: e.target.value })}
+        onChange={(date) => change({ ...parts, date })}
         onBlur={onBlur}
-        className="input min-w-36 flex-[3] basis-36"
       />
       <select
         aria-label={`${label}の時刻`}

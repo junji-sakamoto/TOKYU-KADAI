@@ -47,7 +47,7 @@ async function createEvent(page: Page, o: EventOptions): Promise<string> {
   // 日時は日付と時刻に分かれている(CR-006)。開始を入れると終了に初期値が入るので、そのあとで終了を入れ直す
   for (const [name, value] of [["開始の日時", o.start], ["終了の日時", o.end]] as const) {
     const [date, time] = value.split("T");
-    await page.getByLabel(new RegExp(`^${name}`)).first().fill(date);
+    await page.getByRole("textbox", { name }).fill(date);
     await page.getByRole("combobox", { name: `${name}の時刻` }).selectOption(time);
   }
   if (o.online) {
