@@ -59,7 +59,8 @@ export class EventsRepository {
   /**
    * 送られた項目だけを直す（機能定義書 02 4.4、データ設計 4.4）。
    * 定員は「今の参加者数より少なくない」ときだけ変える条件付きの UPDATE にする。直している最中に申し込みが増えても守られる。
-   * 中止しておらず、まだ始まっていないときだけ直す（確かめたあとに別の操作で中止・開始されても書き換えない）。
+   * 下書き、または公開中でまだ始まっていないときだけ直す（確かめたあとに別の操作で中止・開始されても書き換えない）。
+   * 下書きは、開始が過ぎていても直せる（直してから公開するため。機能定義書 02 4.4）。
    * 開始の日時を変えたら、申し込みの「リマインダーを送った」印を空に戻す。タグは、つながりをすべて消してから付け直す
    */
   async update(
@@ -69,7 +70,10 @@ export class EventsRepository {
   ): Promise<"ok" | typeof CAPACITY_TOO_SMALL | typeof NOT_OPEN> {
     const { tags, ...event } = data;
     return this.prisma.$transaction(async (tx) => {
-      const open: Prisma.EventWhereInput = { id, status: { not: "CANCELED" }, startsAt: { gt: options.now } };
+      const open: Prisma.EventWhereInput = {
+        id,
+        OR: [{ status: "DRAFT" }, { status: "PUBLISHED", startsAt: { gt: options.now } }],
+      };
       const where: Prisma.EventWhereInput =
         event.capacity === undefined ? open : { ...open, registeredCount: { lte: event.capacity } };
       const { count } = await tx.event.updateMany({ where, data: event });

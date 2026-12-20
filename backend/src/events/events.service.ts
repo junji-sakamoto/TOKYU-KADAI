@@ -111,13 +111,15 @@ export class EventsService {
   }
 
   /**
-   * F-13 イベントを直す。主催者だけ。始まったあと、または中止のイベントは直せない。
+   * F-13 イベントを直す。主催者だけ。中止のイベントと、始まったあとの公開中のイベントは直せない。
+   * 下書きは、開始が過ぎていても直せる（直してから公開するため）。
    * 送られてきた項目だけを変え、チェックは変えたあとの全体に対して行う（EVS-08〜EVS-11）
    */
   async update(viewerId: bigint, id: bigint, body: unknown): Promise<EventView> {
     const row = await this.findOwn(viewerId, id);
     const now = new Date();
-    if (row.status === "CANCELED" || row.startsAt.getTime() <= now.getTime()) throw notOpenError();
+    const started = row.startsAt.getTime() <= now.getTime();
+    if (row.status === "CANCELED" || (row.status === "PUBLISHED" && started)) throw notOpenError();
     const patch = parseBody(updateEventSchema, body);
 
     // 締め切りを空にしていたイベント（締め切り＝開始）は、開始を変えたら締め切りも合わせる

@@ -202,6 +202,18 @@ describe("直す", () => {
     });
   });
 
+  // EVS-18（Claude のレビューの指摘）
+  it("開始が過ぎた下書きは直せる（直してから公開する）", async () => {
+    repo.findById.mockResolvedValue(row({ status: "DRAFT", publishedAt: null, startsAt: hours(-1), endsAt: hours(1), deadlineAt: hours(-1) }));
+    const later = hours(48);
+    await service.update(ORGANIZER, 10n, { startsAt: later.toISOString(), endsAt: hours(50).toISOString() });
+    expect(repo.update).toHaveBeenCalledWith(
+      10n,
+      { startsAt: later, endsAt: hours(50), deadlineAt: later },
+      { startsAtChanged: true, now: expect.any(Date) },
+    );
+  });
+
   // EVS-09
   it("開始だけを変えて終了より後になったら、終了の欄のエラー", async () => {
     expect(await failure(service.update(ORGANIZER, 10n, { startsAt: hours(27).toISOString() }))).toMatchObject({

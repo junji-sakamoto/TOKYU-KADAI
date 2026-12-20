@@ -189,6 +189,10 @@ describe("直す・消す", () => {
       expect(await repo.update(id, { capacity: 20 }, { startsAtChanged: false, now: new Date() })).toBe(NOT_OPEN);
       expect((await repo.findById(id))?.title).toBe("React 入門");
     }
+    // 下書きは、開始が過ぎていても直せる（EVS-18）
+    const draft = await insertEvent(prisma, organizer, { status: "DRAFT", publishedAt: null, startsAt: hoursFromNow(-1) });
+    expect(await repo.update(draft, { title: "直した" }, { startsAtChanged: false, now: new Date() })).toBe("ok");
+    expect((await repo.findById(draft))?.title).toBe("直した");
   });
 });
 
