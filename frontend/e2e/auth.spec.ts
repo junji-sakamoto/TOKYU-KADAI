@@ -65,7 +65,7 @@ test("ログインしていなければ S-1 に移り、ログインすると開
   await page.goto("/events/1");
   await expectLoginPage(page);
   await login(page, email);
-  // イベントは段階2で作るので、画面は「まだ作っていません」でよい
+  // ID が 1 のイベントはないので、画面は「イベントが見つかりません」でよい(ここで確かめるのは、元の URL に戻ること)
   await expect(page).toHaveURL(/\/events\/1$/);
 });
 

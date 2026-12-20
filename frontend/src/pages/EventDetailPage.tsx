@@ -34,12 +34,13 @@ function EventDetail({ event }: { event: EventItem }) {
   const navigate = useNavigate();
 
   /** 操作のあとは、成功しても失敗しても、イベントを読み直して席の数とボタンを今の状態に合わせる */
-  const run = async (action: () => Promise<unknown>, done: string) => {
+  /** useServerMessage：主催者の操作(公開、中止)は、断られた理由をサーバーの文言で出す */
+  const run = async (action: () => Promise<unknown>, done: string, useServerMessage = false) => {
     try {
       await action();
       toast(done);
     } catch (e) {
-      toast(errorMessage(e), "error");
+      toast(errorMessage(e, { useServerMessage }), "error");
       throw e;
     } finally {
       await queryClient.invalidateQueries({ queryKey: ["events"] });
@@ -186,12 +187,12 @@ function EventDetail({ event }: { event: EventItem }) {
         </ConfirmDialog>
       )}
       {dialog === "publish" && (
-        <ConfirmDialog title="公開の確認" confirmLabel="公開する" onClose={() => setDialog(null)} onConfirm={() => run(() => api.events.publish(event.id), "公開しました")}>
+        <ConfirmDialog title="公開の確認" confirmLabel="公開する" onClose={() => setDialog(null)} onConfirm={() => run(() => api.events.publish(event.id), "公開しました", true)}>
           公開すると、ほかの人が見て申し込めるようになります。下書きには戻せません。
         </ConfirmDialog>
       )}
       {dialog === "cancelEvent" && (
-        <ConfirmDialog title="中止の確認" confirmLabel="中止する" danger onClose={() => setDialog(null)} onConfirm={() => run(() => api.events.cancel(event.id), "中止しました")}>
+        <ConfirmDialog title="中止の確認" confirmLabel="中止する" danger onClose={() => setDialog(null)} onConfirm={() => run(() => api.events.cancel(event.id), "中止しました", true)}>
           中止すると元に戻せません。参加者（{event.registeredCount}人）に知らせます。
         </ConfirmDialog>
       )}
