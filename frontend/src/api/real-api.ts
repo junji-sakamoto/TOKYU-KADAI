@@ -1,16 +1,16 @@
 // 画面からサーバーを呼ぶ関数の、本物の形(VITE_API_MODE=real。CR-004)。
-// 段階0で health、段階1でログインとプロフィール、段階2でイベントを本物にした。
-// ほかは、段階3〜8で機能を作るたびに、notYet を request の呼び出しに替える。
+// 段階0で health、段階1でログインとプロフィール、段階2でイベント、段階3で探すを本物にした。
+// ほかは、段階4〜8で機能を作るたびに、notYet を request の呼び出しに替える。
 // ダミー(src/mock)は読み込まない(組み立てた画面にダミーのデータを入れない。AP-15)。
 // 下の import type は型だけで、組み立てた出力には入らない
 import type { Api } from "./mock-api";
+import { toSearchParams } from "../lib/event-query";
 import { request } from "./http";
 import {
   ApiError,
   type Category,
   type EventInput,
   type EventItem,
-  type EventQuery,
   type Me,
   type Page,
   type UserProfile,
@@ -45,14 +45,6 @@ const toPage = (page: Page<ServerEvent>): Page<EventItem> => ({
 /** 続きの印を ?cursor=… にする */
 const cursorQuery = (cursor?: string | null) => (cursor ? `?cursor=${encodeURIComponent(cursor)}` : "");
 
-/** 検索・絞り込み・並べ替えの条件があるか(初めの値の「開始の早い順」は数えない) */
-function hasConditions(q: EventQuery): boolean {
-  return Object.entries(q).some(([key, value]) => {
-    if (key === "sort") return value !== undefined && value !== "start";
-    return Array.isArray(value) ? value.length > 0 : value !== undefined && value !== "" && value !== false;
-  });
-}
-
 const eventPath = (id: string) => `/events/${encodeURIComponent(id)}`;
 
 export const api: Api = {
@@ -77,9 +69,13 @@ export const api: Api = {
   categories: () => request<Category[]>("GET", "/categories"),
   tags: (prefix) => request<string[]>("GET", `/tags?prefix=${encodeURIComponent(prefix)}`),
   events: {
-    // 検索・絞り込み・並べ替えは段階3。条件があるときは、効いたように見せず「まだ作っていない」にする(AP-22)
-    list: async (q, cursor) =>
-      hasConditions(q) ? notYet() : toPage(await request<Page<ServerEvent>>("GET", `/events${cursorQuery(cursor)}`)),
+    // 段階3(機能定義書 03 7章)。条件は URL と同じ形(toSearchParams)で送り、続きの印を後ろに付ける(AP-24)
+    list: async (q, cursor) => {
+      const params = toSearchParams(q);
+      if (cursor) params.set("cursor", cursor);
+      const query = params.toString();
+      return toPage(await request<Page<ServerEvent>>("GET", `/events${query ? `?${query}` : ""}`));
+    },
     get: async (id) => toEventItem(await request<ServerEvent>("GET", eventPath(id))),
     create: async (input: EventInput, publish: boolean) =>
       toEventItem(await request<ServerEvent>("POST", "/events", { ...input, publish })),

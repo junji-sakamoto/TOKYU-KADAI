@@ -2,6 +2,7 @@
 // CHECK 制約は、サーバーの処理を通さずに直接入れて確かめる（最後の守りなので）
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CAPACITY_TOO_SMALL, EventsRepository, HAS_REGISTRATIONS, NOT_OPEN } from "../src/events/events.repository.js";
+import type { EventSearch } from "../src/events/search.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
 import { truncateAll } from "./support/database.js";
 import { hoursFromNow, insertEvent, insertRegistration, insertUser } from "./support/events.js";
@@ -24,6 +25,9 @@ beforeEach(async () => {
 
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
+
+/** 条件なし（段階2の一覧と同じ） */
+const NO_SEARCH: EventSearch = { words: [], tags: [], available: false, past: false, order: "start" };
 
 describe("カテゴリ", () => {
   // DB-08
@@ -207,10 +211,10 @@ describe("一覧", () => {
     ids.splice(1, 0, await insertEvent(prisma, organizer, { startsAt: sameStart }));
 
     const now = new Date();
-    const first = await repo.listPublished(now, null);
+    const first = await repo.listPublished(now, NO_SEARCH, null);
     expect(first.rows).toHaveLength(20);
     expect(first.next).not.toBeNull();
-    const second = await repo.listPublished(now, first.next);
+    const second = await repo.listPublished(now, NO_SEARCH, first.next);
     expect(second.rows).toHaveLength(1);
     expect(second.next).toBeNull();
     expect([...first.rows, ...second.rows].map((r) => r.id)).toEqual(ids);
@@ -227,7 +231,7 @@ describe("一覧", () => {
       endsAt: new Date(Date.now() + MINUTE),
       deadlineAt: past,
     });
-    const { rows } = await repo.listPublished(new Date(), null);
+    const { rows } = await repo.listPublished(new Date(), NO_SEARCH, null);
     expect(rows.map((r) => r.id)).toEqual([ongoing]);
   });
 
@@ -263,5 +267,141 @@ describe("タグの候補", () => {
     await repo.update(id, { tags: ["a_b", "axb"] }, { startsAtChanged: false, now: new Date() });
     expect(await repo.suggestTags("a_")).toEqual(["a_b"]);
     expect(await repo.suggestTags("%")).toEqual([]);
+  });
+});
+
+describe("探す（段階3）", () => {
+  const search = (patch: Partial<EventSearch>): EventSearch => ({ ...NO_SEARCH, ...patch });
+  const idsOf = async (patch: Partial<EventSearch>) =>
+    (await repo.listPublished(new Date(), search(patch), null)).rows.map((r) => r.id);
+  const withTags = async (tags: string[], overrides: Parameters<typeof insertEvent>[2] = {}) => {
+    const id = await insertEvent(prisma, organizer, overrides);
+    await repo.update(id, { tags }, { startsAtChanged: false, now: new Date() });
+    return id;
+  };
+
+  // SR-01
+  it("キーワードは、言葉ごとにタイトルか説明に含み、すべての言葉を含むもの（大文字と小文字は区別しない）", async () => {
+    const a = await insertEvent(prisma, organizer, { title: "React 入門", startsAt: hoursFromNow(10) });
+    await insertEvent(prisma, organizer, { title: "React 応用", startsAt: hoursFromNow(11) });
+    const c = await insertEvent(prisma, organizer, { title: "REACT", description: "はじめての入門", startsAt: hoursFromNow(12) });
+    expect(await idsOf({ words: ["react", "入門"] })).toEqual([a, c]);
+  });
+
+  // SR-02
+  it("キーワードの % _ \\ は文字として扱う", async () => {
+    const percent = await insertEvent(prisma, organizer, { title: "100%", startsAt: hoursFromNow(10) });
+    await insertEvent(prisma, organizer, { title: "100 点", startsAt: hoursFromNow(11) });
+    const underscore = await insertEvent(prisma, organizer, { title: "a_b", startsAt: hoursFromNow(12) });
+    await insertEvent(prisma, organizer, { title: "axb", startsAt: hoursFromNow(13) });
+    const backslash = await insertEvent(prisma, organizer, { title: "C:\\temp", startsAt: hoursFromNow(14) });
+    expect(await idsOf({ words: ["%"] })).toEqual([percent]);
+    expect(await idsOf({ words: ["_"] })).toEqual([underscore]);
+    expect(await idsOf({ words: ["\\"] })).toEqual([backslash]);
+  });
+
+  // SR-03
+  it("カテゴリ、タグ、開催形式で絞り込む。タグはすべて持つもの。知らないカテゴリは0件", async () => {
+    const both = await withTags(["react", "初心者"], { startsAt: hoursFromNow(10) });
+    const reactOnly = await withTags(["react"], { startsAt: hoursFromNow(11) });
+    const web = await withTags(["react", "初心者"], { categoryId: 2, startsAt: hoursFromNow(12) });
+    const online = await withTags(["react", "初心者"], {
+      format: "ONLINE",
+      venue: null,
+      onlineUrl: "https://meet.example.com/a",
+      startsAt: hoursFromNow(13),
+    });
+    expect(await idsOf({ tags: ["react"] })).toEqual([both, reactOnly, web, online]);
+    expect(await idsOf({ tags: ["react", "初心者"] })).toEqual([both, web, online]);
+    expect(await idsOf({ tags: ["react", "初心者"], category: "programming" })).toEqual([both, online]);
+    expect(await idsOf({ tags: ["react", "初心者"], category: "programming", format: "ONLINE" })).toEqual([online]);
+    expect(await idsOf({ category: "web" })).toEqual([web]);
+    expect(await idsOf({ category: "nothing" })).toEqual([]);
+  });
+
+  // SR-04
+  it("空きありは、席が残っていて締め切り前のもの", async () => {
+    const now = new Date();
+    const startsAt = hoursFromNow(24);
+    const open = await insertEvent(prisma, organizer, { capacity: 2, registeredCount: 1, deadlineAt: new Date(now.getTime() + MINUTE), startsAt });
+    await insertEvent(prisma, organizer, { capacity: 2, registeredCount: 2, deadlineAt: new Date(now.getTime() + MINUTE), startsAt });
+    await insertEvent(prisma, organizer, { capacity: 2, registeredCount: 1, deadlineAt: now, startsAt });
+    const { rows } = await repo.listPublished(now, search({ available: true }), null);
+    expect(rows.map((r) => r.id)).toEqual([open]);
+  });
+
+  // SR-05
+  it("日付の範囲の境目（1月10日〜1月10日、日本時間）", async () => {
+    const at = (iso: string) => {
+      const startsAt = new Date(iso);
+      return insertEvent(prisma, organizer, { startsAt, endsAt: new Date(startsAt.getTime() + HOUR), deadlineAt: startsAt });
+    };
+    // テストを流す日によらず「これから」になるよう、遠い先の年で作る
+    await at("2099-01-09T14:59:00.000Z"); // 1/9 23:59（日本時間）
+    const first = await at("2099-01-09T15:00:00.000Z"); // 1/10 0:00
+    const last = await at("2099-01-10T14:59:00.000Z"); // 1/10 23:59
+    await at("2099-01-10T15:00:00.000Z"); // 1/11 0:00
+    expect(
+      await idsOf({ startsFrom: new Date("2099-01-09T15:00:00.000Z"), startsBefore: new Date("2099-01-10T15:00:00.000Z") }),
+    ).toEqual([first, last]);
+  });
+
+  // SR-06
+  it.each(["start", "new", "popular"] as const)("並べ替え %s で、続きの印をたどっても重複も抜けもない", async (order) => {
+    const sameStart = hoursFromNow(5);
+    const ids: bigint[] = [];
+    for (let i = 0; i < 25; i++) {
+      ids.push(
+        await insertEvent(prisma, organizer, {
+          // 開始と参加者数が同じものを、わざと混ぜる
+          startsAt: i % 5 === 0 ? sameStart : hoursFromNow(10 + i),
+          registeredCount: i % 3,
+        }),
+      );
+    }
+    // 作った日時も同じものを混ぜる
+    await prisma.event.updateMany({ where: { id: { in: ids.slice(0, 4) } }, data: { createdAt: new Date("2026-12-01T00:00:00.000Z") } });
+
+    const now = new Date();
+    const first = await repo.listPublished(now, search({ order }), null);
+    expect(first.rows).toHaveLength(20);
+    expect(first.next).not.toBeNull();
+    const second = await repo.listPublished(now, search({ order }), first.next);
+    expect(second.next).toBeNull();
+    const seen = [...first.rows, ...second.rows];
+    expect(seen.map((r) => r.id).sort()).toEqual([...ids].sort());
+
+    // データベースの並びが、決めた順番どおりか
+    const key = (r: (typeof seen)[number]) =>
+      order === "start" ? [r.startsAt.getTime(), r.id] : order === "new" ? [-r.createdAt.getTime(), -r.id] : [-r.registeredCount, -r.id];
+    const sorted = [...seen].sort((x, y) => {
+      const [a1, a2] = key(x);
+      const [b1, b2] = key(y);
+      return Number(a1) - Number(b1) || (a2 < b2 ? -1 : a2 > b2 ? 1 : 0);
+    });
+    expect(seen.map((r) => r.id)).toEqual(sorted.map((r) => r.id));
+  });
+
+  // SR-07
+  it("過去のイベントは、終わった公開中を、開始の新しい順に", async () => {
+    const ended = (h: number, overrides: Parameters<typeof insertEvent>[2] = {}) => {
+      const startsAt = hoursFromNow(h);
+      return insertEvent(prisma, organizer, { startsAt, endsAt: hoursFromNow(h + 1), deadlineAt: startsAt, ...overrides });
+    };
+    const older = await ended(-48);
+    const newer = await ended(-5);
+    await insertEvent(prisma, organizer);
+    await ended(-10, { status: "CANCELED", canceledAt: hoursFromNow(-20) });
+    await ended(-10, { status: "DRAFT", publishedAt: null });
+    expect(await idsOf({ past: true, order: "past" })).toEqual([newer, older]);
+  });
+
+  // SR-08
+  it("キーワードの索引（pg_trgm の GIN）がある", async () => {
+    const extensions = await prisma.$queryRaw<{ extname: string }[]>`SELECT extname FROM pg_extension WHERE extname = 'pg_trgm'`;
+    expect(extensions).toHaveLength(1);
+    const indexes = await prisma.$queryRaw<{ indexname: string; indexdef: string }[]>`
+      SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'events' AND indexdef LIKE '%gin_trgm_ops%' ORDER BY indexname`;
+    expect(indexes.map((i) => i.indexname)).toEqual(["events_description_trgm_idx", "events_title_trgm_idx"]);
   });
 });

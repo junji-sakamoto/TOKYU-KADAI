@@ -2,7 +2,7 @@
 // サーバーが配る、本物の形(VITE_API_MODE=real)の画面を開く。ログインしていないので、ログインの画面に移る
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { collectErrors, expectLoginPage, signup } from "./support/helpers.ts";
+import { collectErrors, expectLoginPage, signedUp } from "./support/helpers.ts";
 
 // E2E-01
 test("サーバーが配る画面が開く", async ({ page }) => {
@@ -27,8 +27,7 @@ test("画面の中の URL を直接開いても、画面が開く", async ({ pag
 // E2E-03(段階2で書き換え：イベントの一覧が本物になったので、まだ作っていない参加予定(段階4)で確かめる)
 test("ログインしたあと、まだ作っていない機能(参加予定)を開いても、画面は止まらない", async ({ page }) => {
   const errors = collectErrors(page);
-  await signup(page);
-  await expect(page).toHaveURL(/\/$/);
+  await signedUp(page);
   await page.goto("/me/registrations");
   await expect(page.getByText("この機能はまだ作っていません").first()).toBeVisible();
   expect(errors).toEqual([]);

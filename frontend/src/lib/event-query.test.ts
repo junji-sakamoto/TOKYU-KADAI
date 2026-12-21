@@ -25,6 +25,12 @@ describe("探す条件と URL", () => {
     expect(parse("from=2027/01/10&format=HYBRID&sort=price")).toEqual({ query: {}, dropped: true });
   });
 
+  it("ない日付と、逆の範囲も捨てる(サーバーと同じ決まり。段階3)", () => {
+    expect(parse("from=2027-02-30")).toEqual({ query: {}, dropped: true });
+    expect(parse("from=2027-01-11&to=2027-01-10&q=a")).toEqual({ query: { q: "a" }, dropped: true });
+    expect(parse("from=2027-01-10&to=2027-01-10")).toEqual({ query: { from: "2027-01-10", to: "2027-01-10" }, dropped: false });
+  });
+
   it("初めの値(開始の早い順)は、捨てたことにしない", () => {
     expect(parse("sort=start")).toEqual({ query: {}, dropped: false });
   });

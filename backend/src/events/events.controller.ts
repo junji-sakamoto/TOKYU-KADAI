@@ -24,10 +24,10 @@ export class EventsController {
     return this.events.suggestTags(prefix);
   }
 
-  /** F-11 一覧（検索・絞り込み・並べ替えは段階3で足す） */
+  /** F-11 一覧と、F-20〜F-23 探す（キーワード、絞り込み、並べ替え、過去。機能定義書 03 7章） */
   @Get("events")
-  list(@CurrentUserId() userId: bigint, @Query("cursor") cursor: unknown): Promise<EventListView> {
-    return this.events.list(userId, cursor);
+  list(@CurrentUserId() userId: bigint, @Query() query: Record<string, unknown>): Promise<EventListView> {
+    return this.events.list(userId, query);
   }
 
   /** F-10 作る */

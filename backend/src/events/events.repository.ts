@@ -3,6 +3,7 @@ import { type Category, type Event, Prisma } from "../generated/prisma/client.js
 import { PrismaService } from "../prisma/prisma.service.js";
 import type { Cursor } from "./cursor.js";
 import type { EventData } from "./events.schemas.js";
+import type { EventOrder, EventSearch } from "./search.js";
 
 export type { Category };
 
@@ -120,36 +121,40 @@ export class EventsRepository {
     return count > 0 ? "ok" : HAS_REGISTRATIONS;
   }
 
-  /** 公開中で、まだ終わっていないものを、開始の早い順に（キーセット方式。データ設計 4.1） */
-  listPublished(now: Date, cursor: Cursor | null): Promise<EventPage> {
-    return this.page({ status: "PUBLISHED", endsAt: { gt: now } }, cursor);
+  /**
+   * 探す（機能定義書 03、データ設計 4.5）。公開中のもののうち、これから（終わっていない）か過去（終わった）を、条件で絞り、並べ替える。
+   * キーセット方式で20件ずつ（データ設計 4.1）
+   */
+  listPublished(now: Date, search: EventSearch, cursor: Cursor | null): Promise<EventPage> {
+    return this.page(
+      {
+        AND: [
+          { status: "PUBLISHED", endsAt: search.past ? { lte: now } : { gt: now } },
+          ...searchConditions(this.prisma, search, now),
+        ],
+      },
+      search.order,
+      cursor,
+    );
   }
 
-  /** その人が主催する、公開中で、まだ終わっていないもの（機能定義書 01 F-05） */
+  /** その人が主催する、公開中で、まだ終わっていないもの（機能定義書 01 F-05）。開始の早い順 */
   listPublishedByOrganizer(organizerId: bigint, now: Date, cursor: Cursor | null): Promise<EventPage> {
-    return this.page({ organizerId, status: "PUBLISHED", endsAt: { gt: now } }, cursor);
+    return this.page({ organizerId, status: "PUBLISHED", endsAt: { gt: now } }, "start", cursor);
   }
 
-  /** 1件多く取り、続きがあるかを知る。開始が同じものは ID の順にする */
-  private async page(where: Prisma.EventWhereInput, cursor: Cursor | null): Promise<EventPage> {
-    const after: Prisma.EventWhereInput | undefined = cursor
-      ? {
-          OR: [
-            { startsAt: { gt: cursor.startsAt } },
-            { startsAt: cursor.startsAt, id: { gt: cursor.id } },
-          ],
-        }
-      : undefined;
+  /** 1件多く取り、続きがあるかを知る。並べ替えの値が同じものは ID の順にする */
+  private async page(where: Prisma.EventWhereInput, order: EventOrder, cursor: Cursor | null): Promise<EventPage> {
+    const sort = ORDERS[order];
     const rows = await this.prisma.event.findMany({
-      where: after ? { AND: [where, after] } : where,
+      where: cursor ? { AND: [where, sort.after(cursor)] } : where,
       include: WITH_RELATIONS,
-      orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+      orderBy: sort.orderBy,
       take: PAGE_SIZE + 1,
     });
     if (rows.length <= PAGE_SIZE) return { rows, next: null };
     const shown = rows.slice(0, PAGE_SIZE);
-    const last = shown[shown.length - 1];
-    return { rows: shown, next: { startsAt: last.startsAt, id: last.id } };
+    return { rows: shown, next: sort.cursorOf(shown[shown.length - 1]) };
   }
 
   /**
@@ -169,7 +174,7 @@ export class EventsRepository {
    * LIKE の % と _ は、文字として扱うようにエスケープする
    */
   async suggestTags(prefix: string): Promise<string[]> {
-    const pattern = `${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const pattern = `${escapeLike(prefix)}%`;
     const rows = await this.prisma.$queryRaw<{ name: string }[]>`
       SELECT t.name
       FROM tags t
@@ -181,6 +186,82 @@ export class EventsRepository {
       LIMIT 10`;
     return rows.map((row) => row.name);
   }
+}
+
+type Order = {
+  orderBy: Prisma.EventOrderByWithRelationInput[];
+  /** 印の1件より後ろのもの（キーセットの条件） */
+  after: (cursor: Cursor) => Prisma.EventWhereInput;
+  cursorOf: (row: EventRow) => Cursor;
+};
+
+/** 日時の列で並べるときの、印より後ろの条件。向きが昇順なら「より大きい」、降順なら「より小さい」 */
+function afterDate(column: "startsAt" | "createdAt", direction: "gt" | "lt") {
+  return (cursor: Cursor): Prisma.EventWhereInput => {
+    if (cursor.order === "popular") throw new Error("並べ替えと印の種類が合いません");
+    return { OR: [{ [column]: { [direction]: cursor.at } }, { [column]: cursor.at, id: { [direction]: cursor.id } }] };
+  };
+}
+
+/** 並べ替えごとの順番と、キーセットの値（機能定義書 03 4.3、4.4） */
+const ORDERS: Record<EventOrder, Order> = {
+  start: {
+    orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+    after: afterDate("startsAt", "gt"),
+    cursorOf: (row) => ({ order: "start", at: row.startsAt, id: row.id }),
+  },
+  new: {
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    after: afterDate("createdAt", "lt"),
+    cursorOf: (row) => ({ order: "new", at: row.createdAt, id: row.id }),
+  },
+  // 見ているあいだに参加者数が変わると、同じイベントが2回届くことがある。画面で1つにまとめる（データ設計 4.5）
+  popular: {
+    orderBy: [{ registeredCount: "desc" }, { id: "desc" }],
+    after: (cursor) => {
+      if (cursor.order !== "popular") throw new Error("並べ替えと印の種類が合いません");
+      return {
+        OR: [{ registeredCount: { lt: cursor.count } }, { registeredCount: cursor.count, id: { lt: cursor.id } }],
+      };
+    },
+    cursorOf: (row) => ({ order: "popular", count: row.registeredCount, id: row.id }),
+  },
+  past: {
+    orderBy: [{ startsAt: "desc" }, { id: "desc" }],
+    after: afterDate("startsAt", "lt"),
+    cursorOf: (row) => ({ order: "past", at: row.startsAt, id: row.id }),
+  },
+};
+
+/**
+ * 探す条件を、Prisma の where にする（データ設計 4.5）。
+ * - キーワード：言葉ごとに「タイトルか説明に含む」を、すべての言葉で AND。Prisma の contains と mode: insensitive は
+ *   ILIKE '%言葉%' になる。Prisma は言葉の中の % _ \ をそのまま渡すので、escapeLike で文字として扱わせる（観点表 01 SR-02）
+ * - タグ：タグごとに「そのタグを持つ」を AND（すべてのタグを持つもの）
+ * - カテゴリ：slug で比べる。知らない slug は、エラーにせず0件になる
+ */
+function searchConditions(prisma: PrismaService, s: EventSearch, now: Date): Prisma.EventWhereInput[] {
+  const conditions: Prisma.EventWhereInput[] = s.words.map((word) => ({
+    OR: [
+      { title: { contains: escapeLike(word), mode: "insensitive" } },
+      { description: { contains: escapeLike(word), mode: "insensitive" } },
+    ],
+  }));
+  for (const name of s.tags) conditions.push({ tags: { some: { tag: { name } } } });
+  if (s.category !== undefined) conditions.push({ category: { slug: s.category } });
+  if (s.format !== undefined) conditions.push({ format: s.format });
+  if (s.startsFrom) conditions.push({ startsAt: { gte: s.startsFrom } });
+  if (s.startsBefore) conditions.push({ startsAt: { lt: s.startsBefore } });
+  if (s.available) {
+    // 列どうしを比べる（参加者数 < 定員）
+    conditions.push({ registeredCount: { lt: prisma.event.fields.capacity }, deadlineAt: { gt: now } });
+  }
+  return conditions;
+}
+
+/** LIKE と ILIKE の % _ \ を、文字として扱うようにする（PostgreSQL の初めのエスケープ文字は \） */
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
 /** タグを、なければ作ってから、イベントにつなぐ。名前は正規化済みのものを渡す（データ設計 2.5） */

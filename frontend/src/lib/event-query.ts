@@ -18,6 +18,18 @@ export function parseEventQuery(params: URLSearchParams): { query: EventQuery; d
     if (v && DATE.test(v)) query[key] = v;
     else if (v) dropped = true;
   }
+  // 日付が実在しない(2027-02-30)ときと、範囲が逆のときも捨てる(サーバーは 400 で断る。機能定義書 03 4.2)
+  for (const key of ["from", "to"] as const) {
+    if (query[key] && !isRealDate(query[key])) {
+      delete query[key];
+      dropped = true;
+    }
+  }
+  if (query.from && query.to && query.from > query.to) {
+    delete query.from;
+    delete query.to;
+    dropped = true;
+  }
   const format = params.get("format");
   if (format === "VENUE" || format === "ONLINE") query.format = format as EventFormat;
   else if (format) dropped = true;
@@ -27,6 +39,12 @@ export function parseEventQuery(params: URLSearchParams): { query: EventQuery; d
   else if (sort && sort !== "start") dropped = true;
   if (params.get("past") === "1") query.past = true;
   return { query, dropped };
+}
+
+/** "2027-02-30" のような、ない日付でないか */
+function isRealDate(value: string): boolean {
+  const [y, m, d] = value.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10) === value;
 }
 
 /** 条件を URL の ?q=… にする。初めの値(開始の早い順など)は書かない */

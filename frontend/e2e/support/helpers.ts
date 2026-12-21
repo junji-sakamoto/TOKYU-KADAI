@@ -48,11 +48,38 @@ export async function signup(
   return { email, displayName };
 }
 
+/**
+ * 新規登録し、ログインが済む(見出しに表示名が出る)まで待つ。
+ * 待たずに次の画面へ移ると、ログインの画面に戻されたり、時間切れで落ちたりする(段階2の進み具合の報告 4章)
+ */
+export async function signedUp(
+  page: Page,
+  options: { email?: string; displayName?: string } = {},
+): Promise<{ email: string; displayName: string }> {
+  const result = await signup(page, options);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("button", { name: result.displayName })).toBeVisible();
+  return result;
+}
+
+/** 見出しのメニューからログアウトし、ログインの画面が出るまで待つ */
+export async function logout(page: Page, displayName: string): Promise<void> {
+  await openUserMenu(page, displayName);
+  await page.getByRole("menuitem", { name: "ログアウト" }).click();
+  await expectLoginPage(page);
+}
+
 /** S-1 でログインする */
 export async function login(page: Page, email: string): Promise<void> {
   await page.getByLabel("メールアドレス").fill(email);
   await page.getByLabel("パスワード").fill(PASSWORD);
   await page.getByRole("button", { name: "ログイン" }).click();
+}
+
+/** ログインし、見出しに表示名が出るまで待つ */
+export async function loggedIn(page: Page, email: string, displayName: string): Promise<void> {
+  await login(page, email);
+  await expect(page.getByRole("button", { name: displayName })).toBeVisible();
 }
 
 /** 見出しの、自分の名前のメニューを開く */

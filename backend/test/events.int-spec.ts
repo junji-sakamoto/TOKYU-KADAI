@@ -314,3 +314,113 @@ describe("一覧とほかの人の主催の一覧", () => {
     expect((await get(other, path)).status).toBe(status);
   });
 });
+
+describe("探す（段階3。docs/テスト設計/03_窓口.md SA、docs/機能定義書/03_探す.md 7章）", () => {
+  const titles = async (path: string) => {
+    const response = await get(other, path);
+    expect(response.status).toBe(200);
+    return (response.body.items as { title: string }[]).map((e) => e.title);
+  };
+
+  // SA-01
+  it("キーワードと絞り込みを組み合わせられる", async () => {
+    const online = { format: "ONLINE", venue: null, onlineUrl: "https://meet.example.com/a" };
+    await createEvent(organizer, { title: "React 入門 オンライン", tags: ["React", "初心者"], ...online });
+    await createEvent(organizer, { title: "React 入門 会場", tags: ["react"] });
+    await createEvent(organizer, { title: "React 応用 オンライン", tags: ["react"], ...online });
+    await createEvent(organizer, { title: "React 入門 デザイン", categoryId: 5, tags: ["react"], ...online });
+    const full = await createEvent(organizer, { title: "React 入門 満席", capacity: 1, tags: ["react"], ...online });
+    await prisma.event.update({ where: { id: BigInt(full) }, data: { registeredCount: 1 } });
+
+    // AC-3-1：全角の空白で区切った両方の言葉を含むもの
+    expect(await titles(`/api/events?q=${encodeURIComponent("react　入門")}`)).toEqual([
+      "React 入門 オンライン",
+      "React 入門 会場",
+      "React 入門 デザイン",
+      "React 入門 満席",
+    ]);
+    // AC-3-2：組み合わせ
+    const all = `q=${encodeURIComponent("React 入門")}&category=programming&tag=REACT&format=ONLINE&available=1`;
+    expect(await titles(`/api/events?${all}`)).toEqual(["React 入門 オンライン"]);
+    expect(await titles(`/api/events?tag=react&tag=${encodeURIComponent("初心者")}`)).toEqual(["React 入門 オンライン"]);
+  });
+
+  // SA-02
+  it("日付「1月10日〜1月10日」は、1月10日 0:00（日本時間）に始まるものは出て、1月9日 23:59 のものは出ない（AC-3-4）", async () => {
+    const at = (iso: string, title: string) => {
+      const startsAt = new Date(iso);
+      return insertEvent(prisma, BigInt(organizer.id), {
+        title,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 3_600_000),
+        deadlineAt: startsAt,
+      });
+    };
+    await at("2099-01-09T14:59:00.000Z", "1月9日 23:59");
+    await at("2099-01-09T15:00:00.000Z", "1月10日 0:00");
+    await at("2099-01-10T15:00:00.000Z", "1月11日 0:00");
+    expect(await titles("/api/events?from=2099-01-10&to=2099-01-10")).toEqual(["1月10日 0:00"]);
+  });
+
+  // SA-03
+  it("並べ替えと過去のイベント", async () => {
+    const id = BigInt(organizer.id);
+    const a = await insertEvent(prisma, id, { title: "A", startsAt: hoursFromNow(10), registeredCount: 1 });
+    await insertEvent(prisma, id, { title: "B", startsAt: hoursFromNow(20), registeredCount: 5 });
+    await insertEvent(prisma, id, { title: "C", startsAt: hoursFromNow(30), registeredCount: 3 });
+    // 新しく作られた順は、作った日時で決まる（A を一番古くする）
+    await prisma.event.update({ where: { id: a }, data: { createdAt: new Date("2026-01-01T00:00:00.000Z") } });
+    const ended = (h: number, title: string) => {
+      const startsAt = hoursFromNow(h);
+      return insertEvent(prisma, id, { title, startsAt, endsAt: hoursFromNow(h + 1), deadlineAt: startsAt });
+    };
+    await ended(-48, "古い過去");
+    await ended(-5, "新しい過去");
+
+    expect(await titles("/api/events")).toEqual(["A", "B", "C"]);
+    expect(await titles("/api/events?sort=new")).toEqual(["C", "B", "A"]);
+    expect(await titles("/api/events?sort=popular")).toEqual(["B", "C", "A"]);
+    expect(await titles("/api/events?past=1&sort=popular")).toEqual(["新しい過去", "古い過去"]);
+  });
+
+  // SA-04
+  it("条件を付けたまま続きを読める。同じものが2回出ない（AC-3-6）", async () => {
+    const id = BigInt(organizer.id);
+    for (let i = 0; i < 21; i++) await insertEvent(prisma, id, { title: `Vite ${i}`, startsAt: hoursFromNow(10 + i) });
+    await insertEvent(prisma, id, { title: "ほかの勉強会", startsAt: hoursFromNow(5) });
+    const first = await get(other, "/api/events?q=vite&sort=new");
+    expect(first.body.items).toHaveLength(20);
+    const second = await get(other, `/api/events?q=vite&sort=new&cursor=${encodeURIComponent(first.body.nextCursor)}`);
+    expect(second.body.items).toHaveLength(1);
+    expect(second.body.nextCursor).toBeNull();
+    const ids = [...first.body.items, ...second.body.items].map((e: { id: string }) => e.id);
+    expect(new Set(ids).size).toBe(21);
+  });
+
+  // SA-05
+  it.each([
+    ["日付でない from", "from=abc"],
+    ["知らない開催形式", "format=HYBRID"],
+    ["タグが6つ", "tag=a&tag=b&tag=c&tag=d&tag=e&tag=f"],
+    ["知らない並べ替え", "sort=old"],
+  ])("%s は 400", async (_label, query) => {
+    const response = await get(other, `/api/events?${query}`);
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("BAD_REQUEST");
+  });
+
+  it("並べ替えを変えたのに前の続きの印を付けると 400", async () => {
+    for (let i = 0; i < 21; i++) await insertEvent(prisma, BigInt(organizer.id), { startsAt: hoursFromNow(10 + i) });
+    const first = await get(other, "/api/events?sort=new");
+    const response = await get(other, `/api/events?cursor=${encodeURIComponent(first.body.nextCursor)}`);
+    expect(response.status).toBe(400);
+  });
+
+  // SA-06
+  it("知らないカテゴリは、エラーにせず0件", async () => {
+    await createEvent(organizer);
+    const response = await get(other, "/api/events?category=nothing");
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ items: [], nextCursor: null });
+  });
+});
