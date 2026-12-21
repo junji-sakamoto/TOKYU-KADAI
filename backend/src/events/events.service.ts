@@ -117,6 +117,20 @@ export class EventsService {
   }
 
   /**
+   * F-34 自分の参加予定（機能定義書 04 4.3）。tab がなければ「これから」。
+   * 窓口は registrations.controller.ts。一覧の形にする所（toListView）を使い回すため、ここに置く
+   */
+  async listRegistered(viewerId: bigint, tab: unknown, cursor: unknown): Promise<EventListView> {
+    if (tab !== undefined && tab !== "upcoming" && tab !== "past") {
+      throw new ApiError(400, "BAD_REQUEST", "参加予定の時期が正しくありません");
+    }
+    const past = tab === "past";
+    const decoded = readCursor(cursor, past ? "past" : "start");
+    const now = new Date();
+    return this.toListView(viewerId, await this.events.listRegistered(viewerId, past, now, decoded), now);
+  }
+
+  /**
    * F-13 イベントを直す。主催者だけ。中止のイベントと、始まったあとの公開中のイベントは直せない。
    * 下書きは、開始が過ぎていても直せる（直してから公開するため）。
    * 送られてきた項目だけを変え、チェックは変えたあとの全体に対して行う（EVS-08〜EVS-11）

@@ -1,6 +1,6 @@
 // 画面からサーバーを呼ぶ関数の、本物の形(VITE_API_MODE=real。CR-004)。
-// 段階0で health、段階1でログインとプロフィール、段階2でイベント、段階3で探すを本物にした。
-// ほかは、段階4〜8で機能を作るたびに、notYet を request の呼び出しに替える。
+// 段階0で health、段階1でログインとプロフィール、段階2でイベント、段階3で探す、段階4で申し込みを本物にした。
+// ほかは、段階5〜8で機能を作るたびに、notYet を request の呼び出しに替える。
 // ダミー(src/mock)は読み込まない(組み立てた画面にダミーのデータを入れない。AP-15)。
 // 下の import type は型だけで、組み立てた出力には入らない
 import type { Api } from "./mock-api";
@@ -84,7 +84,18 @@ export const api: Api = {
     cancel: async (id) => toEventItem(await request<ServerEvent>("POST", `${eventPath(id)}/cancel`)),
     remove: (id) => request<void>("DELETE", eventPath(id)),
   },
-  registrations: { register: notYet, cancel: notYet, mine: notYet },
+  // 段階4(機能定義書 04 7章)。申し込みは1人1イベントに1つなので、パスは registration(単数)
+  registrations: {
+    register: (eventId) =>
+      request<{ registeredCount: number; remainingSeats: number }>("POST", `${eventPath(eventId)}/registration`),
+    cancel: (eventId) =>
+      request<{ registeredCount: number; remainingSeats: number }>("DELETE", `${eventPath(eventId)}/registration`),
+    mine: async (tab, cursor) => {
+      const params = new URLSearchParams({ tab });
+      if (cursor) params.set("cursor", cursor);
+      return toPage(await request<Page<ServerEvent>>("GET", `/me/registrations?${params.toString()}`));
+    },
+  },
   organizer: { events: notYet, participants: notYet, csv: notYet, stats: notYet },
   notifications: {
     list: notYet,

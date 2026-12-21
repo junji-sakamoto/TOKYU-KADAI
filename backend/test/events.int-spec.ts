@@ -1,5 +1,6 @@
 // イベントの窓口（docs/テスト設計/03_窓口.md 段階2 EA、docs/機能定義書/02_イベント.md 7章、受け入れ条件 AC-2-1〜AC-2-10）。
-// 申し込みの窓口は段階4なので、申し込みがある場面は、申し込みの行と参加者数を直接入れて作る
+// 段階2で書いたときは申し込みの窓口がなかったので、申し込みがある場面は、申し込みの行と参加者数を直接入れて作る
+// （申し込みの窓口そのものは、段階4の registrations.int-spec.ts で確かめる）
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PrismaService } from "../src/prisma/prisma.service.js";

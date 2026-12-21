@@ -140,7 +140,7 @@ model EventTag {
   @@map("event_tags")
 }
 
-/// 申し込み（docs/データ設計.md 2.8）。段階2では表だけを作る。申し込む・キャンセルする操作は段階4
+/// 申し込み（docs/データ設計.md 2.8）。表は段階2で作り、申し込む・キャンセルする操作は段階4で作った（src/registrations/）
 model Registration {
   id             BigInt             @id @default(autoincrement())
   eventId        BigInt             @map("event_id")

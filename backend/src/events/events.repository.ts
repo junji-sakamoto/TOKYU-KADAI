@@ -143,6 +143,18 @@ export class EventsRepository {
     return this.page({ organizerId, status: "PUBLISHED", endsAt: { gt: now } }, "start", cursor);
   }
 
+  /**
+   * その人が申し込み中のイベント（機能定義書 04 4.3、F-34）。キャンセル済みの申し込みは出さない。
+   * - これから：終わっていないもの（中止も含む）を、開始の早い順
+   * - 過去：終わったもの（中止を除く）を、開始の新しい順
+   */
+  listRegistered(userId: bigint, past: boolean, now: Date, cursor: Cursor | null): Promise<EventPage> {
+    const registered: Prisma.EventWhereInput = { registrations: { some: { userId, status: "REGISTERED" } } };
+    return past
+      ? this.page({ ...registered, status: "PUBLISHED", endsAt: { lte: now } }, "past", cursor)
+      : this.page({ ...registered, status: { in: ["PUBLISHED", "CANCELED"] }, endsAt: { gt: now } }, "start", cursor);
+  }
+
   /** 1件多く取り、続きがあるかを知る。並べ替えの値が同じものは ID の順にする */
   private async page(where: Prisma.EventWhereInput, order: EventOrder, cursor: Cursor | null): Promise<EventPage> {
     const sort = ORDERS[order];
