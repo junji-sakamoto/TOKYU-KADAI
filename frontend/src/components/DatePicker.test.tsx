@@ -126,4 +126,74 @@ describe("DatePicker", () => {
     expect(dialog()).not.toBeInTheDocument();
     expect(field()).toHaveFocus();
   });
+
+  // UI-27(CR-008)
+  it("外から値が空になったら欄も空。手で打っている途中の文字は消さない", () => {
+    function Outer() {
+      const [value, setValue] = useState("2027-01-15");
+      return (
+        <>
+          <label htmlFor="from">この日から</label>
+          <DatePicker label="この日から" fieldProps={{ id: "from", "aria-invalid": false }} value={value} onChange={setValue} />
+          <button type="button" onClick={() => setValue("")}>
+            札を消す
+          </button>
+        </>
+      );
+    }
+    render(<Outer />);
+    const from = () => screen.getByRole("textbox", { name: "この日から" });
+    expect(from()).toHaveValue("2027/01/15");
+    fireEvent.click(screen.getByRole("button", { name: "札を消す" }));
+    expect(from()).toHaveValue("");
+
+    fireEvent.change(from(), { target: { value: "2027/01" } });
+    expect(from()).toHaveValue("2027/01");
+  });
+
+  // UI-31(CR-008 の確認中の要望)
+  it("欄を押して開いたあと、手で打ち始めると閉じ、打ち終わった日付が値になる", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn<(v: string) => void>();
+    render(<Sample onChange={onChange} />);
+    await user.click(field());
+    expect(dialog()).toBeInTheDocument();
+    await user.keyboard("2");
+    expect(dialog()).not.toBeInTheDocument();
+    expect(field()).toHaveFocus();
+    await user.keyboard("027/01/15");
+    expect(dialog()).not.toBeInTheDocument();
+    expect(field()).toHaveValue("2027/01/15");
+    expect(onChange).toHaveBeenLastCalledWith("2027-01-15");
+  });
+
+  it("Tab でカレンダーの外へ移ると閉じる。カレンダーの中の何もないところを押しても閉じない", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Sample />
+        <button type="button">次の欄</button>
+      </>,
+    );
+    await user.click(field());
+    await user.click(screen.getByText("2027年1月"));
+    expect(dialog()).toBeInTheDocument();
+
+    // Tab は、まずカレンダーの中のボタン(－、＋、×、日、今日)を順にたどる。その間は開いたまま
+    await user.click(field());
+    const next = screen.getByRole("button", { name: "次の欄" });
+    for (let i = 0; i < 10 && document.activeElement !== next; i++) {
+      expect(dialog()).toBeInTheDocument();
+      await user.tab();
+    }
+    expect(next).toHaveFocus();
+    expect(dialog()).not.toBeInTheDocument();
+  });
+
+  it("align=end のときは、カレンダーを欄の右端にそろえて開く", async () => {
+    const user = userEvent.setup();
+    render(<DatePicker label="この日まで" fieldProps={{ id: "to", "aria-invalid": false }} value="" onChange={() => {}} align="end" />);
+    await user.click(screen.getByRole("textbox"));
+    expect(screen.getByRole("dialog", { name: "この日までのカレンダー" })).toHaveClass("right-0");
+  });
 });

@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useCategories, useEventList } from "../api/queries";
 import type { EventQuery } from "../api/types";
+import { DatePicker } from "../components/DatePicker";
 import { EventCard } from "../components/EventCard";
 import { InfiniteList } from "../components/InfiniteList";
 import { Tooltip } from "../components/Tooltip";
@@ -25,6 +26,8 @@ export function EventsPage() {
   const [keyword, setKeyword] = useState(query.q ?? "");
   const [openFilters, setOpenFilters] = useState(false);
   const [rangeError, setRangeError] = useState<string | null>(null);
+  const fromId = useId();
+  const toId = useId();
 
   // URL の条件の形がおかしかったら、その条件を外して読み直す(機能定義書 03 5章)
   useEffect(() => {
@@ -129,10 +132,28 @@ export function EventsPage() {
           </label>
           <fieldset className="text-sm">
             <legend>日付（開始日）</legend>
+            {/* 自前のカレンダー(CR-007 と同じ部品。CR-008) */}
             <div className="flex items-center gap-1">
-              <input type="date" aria-label="この日から" value={query.from ?? ""} onChange={(e) => setDate("from", e.target.value)} className="input" />
+              <label htmlFor={fromId} className="sr-only">
+                この日から
+              </label>
+              <DatePicker
+                label="この日から"
+                fieldProps={{ id: fromId, "aria-invalid": Boolean(rangeError) }}
+                value={query.from ?? ""}
+                onChange={(v) => setDate("from", v)}
+              />
               <span aria-hidden="true">〜</span>
-              <input type="date" aria-label="この日まで" value={query.to ?? ""} onChange={(e) => setDate("to", e.target.value)} className="input" />
+              <label htmlFor={toId} className="sr-only">
+                この日まで
+              </label>
+              <DatePicker
+                label="この日まで"
+                fieldProps={{ id: toId, "aria-invalid": Boolean(rangeError) }}
+                value={query.to ?? ""}
+                onChange={(v) => setDate("to", v)}
+                align="end"
+              />
             </div>
           </fieldset>
           <label className="flex items-center gap-2 pb-2 text-sm">
