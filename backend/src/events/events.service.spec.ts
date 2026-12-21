@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite
 import { ApiError } from "../common/api-error.js";
 import type { UsersRepository } from "../users/users.repository.js";
 import { CAPACITY_TOO_SMALL, type EventRow, type EventsRepository, HAS_REGISTRATIONS, NOT_OPEN } from "./events.repository.js";
+import { encodeCursor } from "./cursor.js";
 import { EventsService } from "./events.service.js";
 
 const NOW = new Date("2027-01-01T00:00:00.000Z");
@@ -319,14 +320,14 @@ describe("一覧", () => {
     const long = row({ description: "あ".repeat(201) });
     repo.listPublished.mockResolvedValue({ rows: [long], next: null });
     repo.findById.mockResolvedValue(long);
-    const list = await service.list(OTHER, undefined);
+    const list = await service.list(OTHER, {});
     expect([...list.items[0].description]).toHaveLength(200);
     expect([...(await service.get(OTHER, 10n)).description]).toHaveLength(201);
   });
 
   it("申し込んでいるかは、20件の ID でまとめて1回だけ調べる", async () => {
     repo.listPublished.mockResolvedValue({ rows: [row({ id: 1n }), row({ id: 2n })], next: null });
-    await service.list(OTHER, undefined);
+    await service.list(OTHER, {});
     expect(repo.registeredEventIds).toHaveBeenCalledTimes(1);
     expect(repo.registeredEventIds).toHaveBeenCalledWith(OTHER, [1n, 2n]);
   });
@@ -338,7 +339,31 @@ describe("一覧", () => {
     [Buffer.from(JSON.stringify(["2027-01-01T00:00:00.000Z", "0"])).toString("base64url")],
     [["a", "b"]],
   ])("読めない続きの印 %j は 400", async (cursor) => {
-    expect(await failure(service.list(OTHER, cursor))).toMatchObject({ status: 400, code: "BAD_REQUEST" });
+    expect(await failure(service.list(OTHER, { cursor }))).toMatchObject({ status: 400, code: "BAD_REQUEST" });
+  });
+
+  it("探す条件を確かめてから、リポジトリに渡す（段階3）", async () => {
+    repo.listPublished.mockResolvedValue({ rows: [], next: null });
+    await service.list(OTHER, { q: "React　入門", tag: "React", sort: "popular" });
+    expect(repo.listPublished).toHaveBeenCalledWith(
+      NOW,
+      expect.objectContaining({ words: ["React", "入門"], tags: ["react"], order: "popular" }),
+      null,
+    );
+  });
+
+  // ES-07
+  it("続きの印の並べ替えが、今の並べ替えと違えば 400。リポジトリを呼ばない", async () => {
+    const cursor = encodeCursor({ order: "new", at: NOW, id: 1n });
+    expect(await failure(service.list(OTHER, { cursor }))).toMatchObject({ status: 400, code: "BAD_REQUEST" });
+    expect(repo.listPublished).not.toHaveBeenCalled();
+    repo.listPublished.mockResolvedValue({ rows: [], next: null });
+    await service.list(OTHER, { cursor, sort: "new" });
+    expect(repo.listPublished).toHaveBeenCalledWith(NOW, expect.objectContaining({ order: "new" }), {
+      order: "new",
+      at: NOW,
+      id: 1n,
+    });
   });
 
   it("その人がいなければ、主催の一覧は 404", async () => {

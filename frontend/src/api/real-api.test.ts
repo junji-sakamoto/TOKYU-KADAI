@@ -107,22 +107,50 @@ describe("イベントの呼び出し", () => {
     expect(firstCall()).toEqual({ method: "POST", url: "/api/events", body: { title: "React 入門", capacity: 30, publish: true } });
   });
 
-  // AP-22
-  it("一覧は、条件がなければ本物を呼び、続きの印を付ける", async () => {
+  // AP-22(段階3で書き換え)
+  it("一覧は、条件がなければ GET /api/events を呼び、続きの印を付ける", async () => {
     fetchMock.mockImplementation(() => Promise.resolve(Response.json({ items: [], nextCursor: null })));
     await api.events.list({});
     await api.events.list({ sort: "start" }, "next/1");
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(["/api/events", "/api/events?cursor=next%2F1"]);
   });
 
-  it.each([[{ q: "react" }], [{ category: "web" }], [{ tag: ["react"] }], [{ sort: "new" as const }], [{ past: true }]])(
-    "検索の条件 %j があれば、段階3まで「まだ作っていない」。fetch を呼ばない",
-    async (query) => {
-      const error = await api.events.list(query).catch((e: unknown) => e);
-      expect((error as ApiError).code).toBe("NOT_IMPLEMENTED");
-      expect(fetchMock).not.toHaveBeenCalled();
-    },
-  );
+  // AP-24
+  it("一覧の条件を、URL の形にして送る。初めの値(開始の早い順)は付けない", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json({ items: [], nextCursor: null })));
+    await api.events.list(
+      {
+        q: "React 入門",
+        category: "web",
+        tag: ["react", "初心者"],
+        from: "2027-01-10",
+        to: "2027-01-31",
+        format: "ONLINE",
+        available: true,
+        sort: "popular",
+        past: true,
+      },
+      "abc",
+    );
+    await api.events.list({ q: "a&b=c", sort: "start" });
+    const urls = fetchMock.mock.calls.map(([url]) => new URL(String(url), "http://localhost"));
+    expect(urls[0].pathname).toBe("/api/events");
+    expect([...urls[0].searchParams]).toEqual([
+      ["q", "React 入門"],
+      ["category", "web"],
+      ["tag", "react"],
+      ["tag", "初心者"],
+      ["from", "2027-01-10"],
+      ["to", "2027-01-31"],
+      ["format", "ONLINE"],
+      ["available", "1"],
+      ["sort", "popular"],
+      ["past", "1"],
+      ["cursor", "abc"],
+    ]);
+    // 記号は URL の形に直すので、ほかの条件と混ざらない
+    expect([...urls[1].searchParams]).toEqual([["q", "a&b=c"]]);
+  });
 
   // AP-23
   it("段階8で足す項目を、決まった値で埋める", async () => {

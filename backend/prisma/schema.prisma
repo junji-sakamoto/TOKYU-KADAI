@@ -122,6 +122,9 @@ model Event {
   @@index([status, registeredCount(sort: Desc), id(sort: Desc)])
   @@index([organizerId, startsAt(sort: Desc), id(sort: Desc)])
   @@index([categoryId])
+  // キーワード検索（ILIKE）のための pg_trgm の GIN の索引（データ設計 4.5。段階3）
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "events_title_trgm_idx")
+  @@index([description(ops: raw("gin_trgm_ops"))], type: Gin, map: "events_description_trgm_idx")
   @@map("events")
 }
 

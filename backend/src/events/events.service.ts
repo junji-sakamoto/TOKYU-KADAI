@@ -3,7 +3,8 @@ import { ApiError } from "../common/api-error.js";
 import { parseBody } from "../common/validate.js";
 import { UsersRepository } from "../users/users.repository.js";
 import { type Availability, computeAvailability } from "./availability.js";
-import { decodeCursor, encodeCursor } from "./cursor.js";
+import { type Cursor, decodeCursor, encodeCursor } from "./cursor.js";
+import { type EventOrder, parseSearch } from "./search.js";
 import {
   CAPACITY_TOO_SMALL,
   NOT_OPEN,
@@ -96,15 +97,20 @@ export class EventsService {
     return toView(row, viewerId, registered.has(row.id), new Date(), true);
   }
 
-  /** F-11 一覧。公開中で、まだ終わっていないものを、開始の早い順に20件ずつ（検索・絞り込みは段階3） */
-  async list(viewerId: bigint, cursor: unknown): Promise<EventListView> {
+  /**
+   * F-11 一覧と、F-20〜F-23 探す。公開中のものを、条件で絞って20件ずつ（機能定義書 03）。
+   * 条件がなければ、まだ終わっていないものを開始の早い順に（段階2と同じ）
+   */
+  async list(viewerId: bigint, query: Record<string, unknown>): Promise<EventListView> {
+    const search = parseSearch(query);
+    const cursor = readCursor(query.cursor, search.order);
     const now = new Date();
-    return this.toListView(viewerId, await this.events.listPublished(now, readCursor(cursor)), now);
+    return this.toListView(viewerId, await this.events.listPublished(now, search, cursor), now);
   }
 
   /** F-05 その人が主催する、これから開催の公開中のイベント。いない人は 404 */
   async listByOrganizer(viewerId: bigint, organizerId: bigint, cursor: unknown): Promise<EventListView> {
-    const decoded = readCursor(cursor);
+    const decoded = readCursor(cursor, "start");
     if (!(await this.users.findById(organizerId))) throw NOT_FOUND();
     const now = new Date();
     return this.toListView(viewerId, await this.events.listPublishedByOrganizer(organizerId, now, decoded), now);
@@ -222,11 +228,11 @@ export class EventsService {
   }
 }
 
-/** 続きの印。なければ null。文字でない（?cursor=a&cursor=b など）ときも 400 */
-function readCursor(value: unknown): ReturnType<typeof decodeCursor> | null {
+/** 続きの印。なければ null。文字でない（?cursor=a&cursor=b など）ときと、並べ替えが合わないときも 400 */
+function readCursor(value: unknown, order: EventOrder): Cursor | null {
   if (value === undefined || value === "") return null;
   if (typeof value !== "string") throw new ApiError(400, "BAD_REQUEST", "続きの印が正しくありません");
-  return decodeCursor(value);
+  return decodeCursor(value, order);
 }
 
 function startsAtError(message: string): ApiError {
