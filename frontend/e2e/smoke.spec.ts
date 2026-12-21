@@ -24,11 +24,11 @@ test("画面の中の URL を直接開いても、画面が開く", async ({ pag
   await expectLoginPage(page);
 });
 
-// E2E-03(段階2で書き換え：イベントの一覧が本物になったので、まだ作っていない参加予定(段階4)で確かめる)
-test("ログインしたあと、まだ作っていない機能(参加予定)を開いても、画面は止まらない", async ({ page }) => {
+// E2E-03(段階2、段階4で書き換え：参加予定が本物になったので、まだ作っていない主催者の画面(段階5)で確かめる)
+test("ログインしたあと、まだ作っていない機能(主催者の画面)を開いても、画面は止まらない", async ({ page }) => {
   const errors = collectErrors(page);
   await signedUp(page);
-  await page.goto("/me/registrations");
+  await page.goto("/me/events");
   await expect(page.getByText("この機能はまだ作っていません").first()).toBeVisible();
   expect(errors).toEqual([]);
 });

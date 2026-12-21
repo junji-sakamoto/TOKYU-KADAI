@@ -73,6 +73,7 @@ beforeEach(() => {
     delete: vi.fn<EventsRepository["delete"]>().mockResolvedValue("ok"),
     listPublished: vi.fn<EventsRepository["listPublished"]>().mockResolvedValue({ rows: [], next: null }),
     listPublishedByOrganizer: vi.fn<EventsRepository["listPublishedByOrganizer"]>().mockResolvedValue({ rows: [], next: null }),
+    listRegistered: vi.fn<EventsRepository["listRegistered"]>().mockResolvedValue({ rows: [], next: null }),
     registeredEventIds: vi.fn<EventsRepository["registeredEventIds"]>().mockResolvedValue(new Set()),
     suggestTags: vi.fn<EventsRepository["suggestTags"]>().mockResolvedValue([]),
   };
@@ -369,5 +370,33 @@ describe("一覧", () => {
   it("その人がいなければ、主催の一覧は 404", async () => {
     users.findById.mockResolvedValue(null);
     expect(await failure(service.listByOrganizer(OTHER, 99n, undefined))).toMatchObject({ status: 404 });
+  });
+});
+
+describe("自分の参加予定の時期（段階4）", () => {
+  // RS-08
+  it("tab がなければ「これから」、past なら「過去」で読む", async () => {
+    await service.listRegistered(OTHER, undefined, undefined);
+    await service.listRegistered(OTHER, "upcoming", undefined);
+    await service.listRegistered(OTHER, "past", undefined);
+    expect(repo.listRegistered.mock.calls.map((c) => [c[0], c[1]])).toEqual([
+      [OTHER, false],
+      [OTHER, false],
+      [OTHER, true],
+    ]);
+  });
+
+  // RS-08
+  it.each([["abc"], [["upcoming", "past"]]])("決めた時期でなければ 400（%j）", async (tab) => {
+    expect(await failure(service.listRegistered(OTHER, tab, undefined))).toMatchObject({ status: 400, code: "BAD_REQUEST" });
+    expect(repo.listRegistered).not.toHaveBeenCalled();
+  });
+
+  // RS-08
+  it("続きの印は、時期の並べ替えに合うものだけ", async () => {
+    const pastCursor = encodeCursor({ order: "past", at: NOW, id: 1n });
+    await service.listRegistered(OTHER, "past", pastCursor);
+    expect(repo.listRegistered.mock.calls[0][3]).toEqual({ order: "past", at: NOW, id: 1n });
+    expect(await failure(service.listRegistered(OTHER, "upcoming", pastCursor))).toMatchObject({ status: 400 });
   });
 });

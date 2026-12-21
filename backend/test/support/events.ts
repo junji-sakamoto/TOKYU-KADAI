@@ -1,4 +1,4 @@
-// イベントのテストで使う、データを直接入れる道具（段階2。申し込みの窓口は段階4なので、申し込みの行もここで入れる）
+// イベントのテストで使う、データを直接入れる道具（段階2。申し込みの窓口ができる前に書いたテストのため、申し込みの行もここで入れる。終わったイベントへの申し込みなど、窓口では作れない場面にも使う）
 import type { Prisma } from "../../src/generated/prisma/client.js";
 import type { PrismaService } from "../../src/prisma/prisma.service.js";
 
@@ -42,7 +42,7 @@ export async function insertEvent(
   return event.id;
 }
 
-/** 申し込み中の行を入れ、参加者数を1足す（段階4の申し込みと同じ結果を作る） */
+/** 申し込み中の行を入れ、参加者数を1足す（申し込みの窓口と同じ結果を作る） */
 export async function insertRegistration(prisma: PrismaService, eventId: bigint, userId: bigint): Promise<void> {
   await prisma.$transaction([
     prisma.registration.create({ data: { eventId, userId, status: "REGISTERED", registeredAt: new Date() } }),

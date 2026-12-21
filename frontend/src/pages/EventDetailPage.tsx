@@ -33,15 +33,23 @@ function EventDetail({ event }: { event: EventItem }) {
   const toast = useToast();
   const navigate = useNavigate();
 
-  /** 操作のあとは、成功しても失敗しても、イベントを読み直して席の数とボタンを今の状態に合わせる */
-  /** useServerMessage：主催者の操作(公開、中止)は、断られた理由をサーバーの文言で出す */
-  const run = async (action: () => Promise<unknown>, done: string, useServerMessage = false) => {
+  /**
+   * 操作のあとは、成功しても失敗しても、イベントを読み直して席の数とボタンを今の状態に合わせる。
+   * useServerMessage：主催者の操作(公開、中止)と、キャンセル(場面で文言が違う DEADLINE_PASSED)は、断られた理由をサーバーの文言で出す。
+   * closeOnRefusal：申し込みとキャンセルは、サーバーに断られたら(満席など)ダイアログを閉じ、読み直した状態を見せる。
+   * 開いたままだと、押しても同じ理由で断られる「申し込む」が残るため。つながらないときは開いたままにし、もう一度押せる(画面設計 13章)
+   */
+  const run = async (
+    action: () => Promise<unknown>,
+    done: string,
+    { useServerMessage = false, closeOnRefusal = false } = {},
+  ) => {
     try {
       await action();
       toast(done);
     } catch (e) {
       toast(errorMessage(e, { useServerMessage }), "error");
-      throw e;
+      if (!(closeOnRefusal && e instanceof ApiError && e.status >= 400 && e.status < 500)) throw e;
     } finally {
       await queryClient.invalidateQueries({ queryKey: ["events"] });
       void queryClient.invalidateQueries({ queryKey: ["notifications"] });
@@ -170,7 +178,7 @@ function EventDetail({ event }: { event: EventItem }) {
           title="申し込みの確認"
           confirmLabel="申し込む"
           onClose={() => setDialog(null)}
-          onConfirm={() => run(() => api.registrations.register(event.id), "参加が確定しました")}
+          onConfirm={() => run(() => api.registrations.register(event.id), "参加が確定しました", { closeOnRefusal: true })}
         >
           <p>『{event.title}』に申し込みますか？</p>
           <p className="mt-1 text-slate-500">{formatRange(event.startsAt, event.endsAt)}</p>
@@ -181,18 +189,18 @@ function EventDetail({ event }: { event: EventItem }) {
           title="キャンセルの確認"
           confirmLabel="キャンセルする"
           onClose={() => setDialog(null)}
-          onConfirm={() => run(() => api.registrations.cancel(event.id), "キャンセルしました")}
+          onConfirm={() => run(() => api.registrations.cancel(event.id), "キャンセルしました", { useServerMessage: true, closeOnRefusal: true })}
         >
           申し込みをキャンセルしますか？ 満席になると、もう一度申し込めないことがあります。
         </ConfirmDialog>
       )}
       {dialog === "publish" && (
-        <ConfirmDialog title="公開の確認" confirmLabel="公開する" onClose={() => setDialog(null)} onConfirm={() => run(() => api.events.publish(event.id), "公開しました", true)}>
+        <ConfirmDialog title="公開の確認" confirmLabel="公開する" onClose={() => setDialog(null)} onConfirm={() => run(() => api.events.publish(event.id), "公開しました", { useServerMessage: true })}>
           公開すると、ほかの人が見て申し込めるようになります。下書きには戻せません。
         </ConfirmDialog>
       )}
       {dialog === "cancelEvent" && (
-        <ConfirmDialog title="中止の確認" confirmLabel="中止する" danger onClose={() => setDialog(null)} onConfirm={() => run(() => api.events.cancel(event.id), "中止しました", true)}>
+        <ConfirmDialog title="中止の確認" confirmLabel="中止する" danger onClose={() => setDialog(null)} onConfirm={() => run(() => api.events.cancel(event.id), "中止しました", { useServerMessage: true })}>
           中止すると元に戻せません。参加者（{event.registeredCount}人）に知らせます。
         </ConfirmDialog>
       )}

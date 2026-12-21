@@ -1,7 +1,8 @@
-// イベントの詳細と作成・編集の画面(docs/テスト設計/05_画面の部品.md 段階2 UI-13〜19、受け入れ条件 AC-2)。
+// イベントの詳細と作成・編集の画面(docs/テスト設計/05_画面の部品.md 段階2 UI-13〜19、受け入れ条件 AC-2)と、
+// 申し込みのボタンと参加予定(段階4 UI-32〜36、受け入れ条件 AC-4)。
 // 画面は本物と同じ道順(router.tsx)で動かし、サーバーの呼び出し(api)だけをまねにする
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { configure, render, screen, within } from "@testing-library/react";
+import { configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -158,5 +159,109 @@ describe("S-5 イベントの編集", () => {
     const { user } = openEdit();
     await user.click(await screen.findByRole("button", { name: "保存する" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("開始したイベント、中止したイベントは直せません");
+  });
+});
+
+/**
+ * その文言のエラーのお知らせ(role="alert")が出るのを待つ。
+ * 詳細には、まだ作っていない質問・お知らせの欄の「読み込めませんでした」も alert で出るので、文言で選ぶ
+ */
+async function expectAlert(text: string) {
+  await waitFor(() => expect(screen.getAllByRole("alert").map((a) => a.textContent)).toContain(text));
+}
+
+describe("申し込みのボタン(段階4)", () => {
+  // UI-32(AC-4-1)
+  it("確かめてから申し込み、成功したらイベントを読み直す", async () => {
+    const get = vi.spyOn(api.events, "get").mockResolvedValue(event());
+    const register = vi.spyOn(api.registrations, "register").mockResolvedValue({ registeredCount: 4, remainingSeats: 26 });
+    const { user } = open("/events/12");
+    await user.click(await screen.findByRole("button", { name: "申し込む" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("『React 入門ハンズオン』に申し込みますか？");
+    expect(get).toHaveBeenCalledTimes(1);
+    await user.click(within(dialog).getByRole("button", { name: "申し込む" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("参加が確定しました");
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(register).toHaveBeenCalledWith("12");
+    // 席の数は、返事を待たずに変えず、読み直した値で出す
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  // UI-33(AC-4-4)
+  it("申し込めなかったら理由を出し、読み直して「申し込む」を押せなくする", async () => {
+    vi.spyOn(api.events, "get")
+      .mockResolvedValueOnce(event({ registeredCount: 29, remainingSeats: 1, availability: "FEW_LEFT" }))
+      .mockResolvedValue(event({ registeredCount: 30, remainingSeats: 0, availability: "FULL" }));
+    vi.spyOn(api.registrations, "register").mockRejectedValue(
+      new ApiError(409, "EVENT_FULL", "満席になったため申し込めませんでした"),
+    );
+    const { user } = open("/events/12");
+    await user.click(await screen.findByRole("button", { name: "申し込む" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "申し込む" }));
+    await expectAlert("満席になったため申し込めませんでした");
+    // 断られたらダイアログを閉じる(画面設計 13章)
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByText("満席のため申し込めません")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "申し込む" })).toBeDisabled();
+  });
+
+  // UI-33
+  it("サーバーにつながらないときは、ダイアログを開いたままにして、もう一度押せる", async () => {
+    vi.spyOn(api.events, "get").mockResolvedValue(event());
+    const register = vi.spyOn(api.registrations, "register").mockRejectedValue(new TypeError("Failed to fetch"));
+    const { user } = open("/events/12");
+    await user.click(await screen.findByRole("button", { name: "申し込む" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "申し込む" }));
+    await expectAlert("サーバーにつながりません。時間をおいて、もう一度お試しください");
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "申し込む" })).toBeEnabled());
+    expect(register).toHaveBeenCalledTimes(1);
+  });
+
+  // UI-34
+  it("キャンセルを断られたら、サーバーの文言を出す", async () => {
+    vi.spyOn(api.events, "get").mockResolvedValue(event({ isRegistered: true }));
+    vi.spyOn(api.registrations, "cancel").mockRejectedValue(
+      new ApiError(409, "DEADLINE_PASSED", "開始したイベントはキャンセルできません"),
+    );
+    const { user } = open("/events/12");
+    await user.click(await screen.findByRole("button", { name: "キャンセルする" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "キャンセルする" }));
+    await expectAlert("開始したイベントはキャンセルできません");
+  });
+
+  // UI-35
+  it.each<[string, Partial<EventItem>, string[], string[]]>([
+    ["申し込み済み", { isRegistered: true }, ["✓ 申し込み済みです"], ["キャンセルする"]],
+    ["主催者", { isOrganizer: true }, [], []],
+    ["申し込み済みで中止", { isRegistered: true, status: "CANCELED", availability: "CANCELED" }, ["申し込んでいましたが、このイベントは中止になりました。"], []],
+  ])("申し込みの欄は状態で変わる：%s", async (_label, overrides, texts, buttons) => {
+    vi.spyOn(api.events, "get").mockResolvedValue(event(overrides));
+    open("/events/12");
+    await screen.findByRole("heading", { level: 1, name: "React 入門ハンズオン" });
+    for (const text of texts) expect(screen.getByText(text)).toBeInTheDocument();
+    for (const name of buttons) expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "申し込む" })).toBeNull();
+  });
+});
+
+describe("S-6 自分の参加予定(段階4)", () => {
+  // UI-36(AC-4-7)
+  it("「これから」「過去」を切り替えると、その時期で読む。中止のイベントには「中止」の札", async () => {
+    const mine = vi.spyOn(api.registrations, "mine").mockImplementation((tab) =>
+      Promise.resolve({
+        items: tab === "upcoming" ? [event({ status: "CANCELED", availability: "CANCELED", isRegistered: true })] : [],
+        nextCursor: null,
+      }),
+    );
+    const { user, router } = open("/me/registrations");
+    const card = (await screen.findByRole("link", { name: "React 入門ハンズオン" })).closest("article") ?? document.body;
+    expect(within(card as HTMLElement).getByText("中止")).toBeInTheDocument();
+    expect(mine).toHaveBeenLastCalledWith("upcoming", null);
+    await user.click(screen.getByRole("tab", { name: "過去" }));
+    expect(await screen.findByText("申し込んだイベントはありません")).toBeInTheDocument();
+    expect(mine).toHaveBeenLastCalledWith("past", null);
+    expect(router.state.location.search).toBe("?tab=past");
   });
 });

@@ -1,4 +1,4 @@
-// 段階1・段階2で本物にした呼び出し(docs/テスト設計/04_画面のロジック.md AP-17、18、20〜23)。
+// 段階1〜段階4で本物にした呼び出し(docs/テスト設計/04_画面のロジック.md AP-17、18、20〜25)。
 // fetch をまねにして、どの窓口をどう呼ぶかを確かめる
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./real-api";
@@ -176,11 +176,34 @@ describe("イベントの呼び出し", () => {
   });
 });
 
-describe("段階3より後の呼び出し", () => {
-  // AP-20(段階2で書き換え)
+describe("申し込みの呼び出し(段階4)", () => {
+  // AP-25
+  it("申し込みとキャンセルは、そのイベントの registration を POST、DELETE する", async () => {
+    await api.registrations.register("12");
+    expect(firstCall()).toEqual({ method: "POST", url: "/api/events/12/registration", body: undefined });
+    fetchMock.mockClear();
+    await api.registrations.cancel("12");
+    expect(firstCall()).toEqual({ method: "DELETE", url: "/api/events/12/registration", body: undefined });
+  });
+
+  // AP-25
+  it("参加予定は、時期と続きの印を付けて GET し、段階8の項目を埋める", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json({ items: [serverEvent], nextCursor: "n" })));
+    const page = await api.registrations.mine("upcoming");
+    expect(firstCall()).toMatchObject({ method: "GET", url: "/api/me/registrations?tab=upcoming" });
+    expect(page.nextCursor).toBe("n");
+    expect(page.items[0]).toMatchObject({ id: serverEvent.id, questionCount: 0, feedback: null });
+    fetchMock.mockClear();
+    await api.registrations.mine("past", "a+b/c");
+    expect(firstCall().url).toBe("/api/me/registrations?tab=past&cursor=a%2Bb%2Fc");
+  });
+});
+
+describe("段階4より後の呼び出し", () => {
+  // AP-20(段階2、段階4で書き換え)
   it.each([
-    ["申し込み", () => api.registrations.register("1")],
     ["主催するイベント", () => api.organizer.events("draft")],
+    ["通知", () => api.notifications.list()],
   ])("%s は、まだ作っていない扱いのまま。fetch を呼ばない", async (_label, call) => {
     const error = await call().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
