@@ -1,4 +1,4 @@
-// 段階3：探す(docs/テスト設計/06_E2E.md E2E-19〜24、受け入れ条件 AC-3-1〜AC-3-7)。
+// 段階3：探す(docs/テスト設計/06_E2E.md E2E-19〜25、受け入れ条件 AC-3-1〜AC-3-7)。
 // 本物のブラウザで、画面からサーバー・データベースまでを通して確かめる。
 // 一覧には、ほかのテストのイベントも並ぶので、テストごとに違う印(token)をタイトルに入れ、その印で探す。
 // たくさんのイベントは、画面からではなく、同じログインのまま窓口(POST /api/events)で作る(速くするため)
@@ -165,7 +165,52 @@ test("条件を付けた探す画面に、アクセシビリティの重大な�
   await signedUp(page, { displayName: "探す六郎" });
   const token = uniqueToken();
   await createByApi(page, { title: `${token} 見やすさ`, tags: ["react"] });
-  await page.goto(`/?q=${token}&tag=react&available=1`);
+  await page.goto(`/?q=${token}&tag=react&available=1&from=${jstDate(1)}`);
   await expect(page.getByRole("link", { name: `${token} 見やすさ` })).toBeVisible();
   expect(await seriousViolations(page)).toEqual([]);
+  // 日付のカレンダー(CR-008)を開いた状態でも
+  await page.getByRole("textbox", { name: "この日まで" }).click();
+  await expect(page.getByRole("dialog", { name: "この日までのカレンダー" })).toBeVisible();
+  expect(await seriousViolations(page)).toEqual([]);
+});
+
+/** 日付の欄を押して自前のカレンダーを開き、＋で月を進めて、date("2027-01-10")の日を押す */
+async function pickDate(page: Page, name: string, date: string): Promise<void> {
+  const [y, m, d] = date.split("-").map(Number);
+  await page.getByRole("textbox", { name }).click();
+  const calendar = page.getByRole("dialog", { name: `${name}のカレンダー` });
+  const day = calendar.getByRole("button", { name: `${y}年${m}月${d}日`, exact: true });
+  // テストを流す日によっては、翌月にある(何日後かは小さいので、多くても1回)
+  for (let i = 0; i < 2 && !(await day.isVisible()); i++) await calendar.getByRole("button", { name: "翌月" }).click();
+  await day.click();
+  await expect(calendar).toBeHidden();
+}
+
+// E2E-25
+test("日付の欄は自前のカレンダーで選べ、選んだ日で絞り込み、札の×で欄も空になる（CR-008）", async ({ page }) => {
+  await signedUp(page, { displayName: "探す七郎" });
+  const token = uniqueToken();
+  await createByApi(page, { title: `${token} 3日後`, days: 3 });
+  await createByApi(page, { title: `${token} 5日後`, days: 5 });
+  const day3 = jstDate(3);
+  const day5 = jstDate(5);
+
+  await page.goto(`/?q=${token}`);
+  await expect(page.getByRole("link", { name: new RegExp(token) })).toHaveCount(2);
+
+  await pickDate(page, "この日から", day5);
+  await expect(page).toHaveURL(new RegExp(`from=${day5}`));
+  await expect(page.getByRole("textbox", { name: "この日から" })).toHaveValue(day5.replaceAll("-", "/"));
+  await expectTitles(page, token, [`${token} 5日後`]);
+
+  // 範囲が逆
+  await pickDate(page, "この日まで", day3);
+  await expect(page.getByRole("alert")).toHaveText("日付の範囲が正しくありません");
+  await expect(page).not.toHaveURL(/to=/);
+
+  // 札の×で欄も空
+  await page.getByRole("button", { name: `条件「${day5}〜」を消す` }).click();
+  await expect(page).not.toHaveURL(/from=/);
+  await expect(page.getByRole("textbox", { name: "この日から" })).toHaveValue("");
+  await expect(page.getByRole("link", { name: new RegExp(token) })).toHaveCount(2);
 });

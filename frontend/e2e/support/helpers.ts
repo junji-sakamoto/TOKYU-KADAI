@@ -10,7 +10,9 @@ export function collectErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on("console", (message) => {
     if (message.type() !== "error") return;
-    if (message.location().url.endsWith("/api/auth/me") && message.text().includes("401")) return;
+    // 窓口の 401 は数えない。ログインする前の /api/auth/me と、ログインの期限(E2E では3秒)が切れたときに返り、
+    // 画面は自動で期限を延ばして(/api/auth/refresh)読み直す。延ばせなければログインの画面に移るので、テストの確かめで気づける
+    if (message.location().url.includes("/api/") && message.text().includes("401")) return;
     errors.push(message.text());
   });
   page.on("pageerror", (error) => errors.push(error.message));

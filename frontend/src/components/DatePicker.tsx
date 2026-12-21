@@ -34,7 +34,8 @@ function todayKey(): string {
 /**
  * 日付の欄と、自分で作ったカレンダー(CR-007)。
  * 欄を押すと開き、「－」「＋」で月を変え(マウスを当てると「前の月」「翌月」)、日を押すと選んで閉じる。
- * ×、Esc、外を押しても閉じる。矢印で日を動かし、Enter で選べる。値は "2027-01-15"(ないときは "")
+ * ×、Esc、外を押しても、Tab でほかへ移っても閉じる。手で打ち始めても閉じる(CR-008)。
+ * 矢印で日を動かし、Enter で選べる。値は "2027-01-15"(ないときは "")
  */
 export function DatePicker({
   value,
@@ -42,19 +43,23 @@ export function DatePicker({
   onBlur,
   label,
   fieldProps,
+  align = "start",
 }: {
   value: string;
   onChange: (value: string) => void;
   onBlur?: () => void;
   label: string;
   fieldProps: { id: string; "aria-invalid": boolean; "aria-describedby"?: string };
+  /** カレンダーを欄の左端(start)と右端(end)のどちらにそろえて開くか。画面の右寄りの欄は end にする */
+  align?: "start" | "end";
 }) {
   const [text, setText] = useState(value ? toText(value) : "");
   const [lastValue, setLastValue] = useState(value);
-  // 外から値が変わったとき(終了の初期値など)は、欄の文字を合わせる
+  // 外から値が変わったとき(終了の初期値、条件の札の×で消したときなど)は、欄の文字を合わせる。
+  // 手で打っている途中は、onChange の中で lastValue を先に合わせるので、ここでは消さない
   if (value !== lastValue) {
     setLastValue(value);
-    if (value) setText(toText(value));
+    setText(value ? toText(value) : "");
   }
 
   const [open, setOpen] = useState(false);
@@ -138,7 +143,14 @@ export function DatePicker({
   ];
 
   return (
-    <div ref={rootRef} className="relative min-w-36 flex-[3] basis-36">
+    <div
+      ref={rootRef}
+      // Tab などで、選んでいる印(フォーカス)が部品の外へ移ったら閉じる
+      onBlur={(e) => {
+        if (!rootRef.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
+      }}
+      className="relative min-w-36 flex-[3] basis-36"
+    >
       <div className="relative">
         <input
           {...fieldProps}
@@ -157,6 +169,8 @@ export function DatePicker({
             }
           }}
           onChange={(e) => {
+            // 手で打ち始めたら、カレンダーは閉じる(CR-008 の確認中の要望)
+            setOpen(false);
             setText(e.target.value);
             const key = parseDateText(e.target.value);
             setLastValue(key ?? "");
@@ -183,8 +197,10 @@ export function DatePicker({
       {open && (
         <dialog
           open
+          // カレンダーの中の何もないところ(年月の文字など)を押しても、印が部品の外へ出て閉じないようにする
+          tabIndex={-1}
           aria-label={`${label}のカレンダー`}
-          className="absolute top-full left-0 z-20 m-0 mt-1 w-72 rounded-lg border border-slate-200 bg-white p-3 shadow-lg"
+          className={`absolute top-full ${align === "end" ? "right-0" : "left-0"} z-20 m-0 mt-1 w-72 rounded-lg border border-slate-200 bg-white p-3 shadow-lg`}
         >
           <div className="flex items-center gap-1">
             <Tooltip text={HINT.prevMonth} align="start">
