@@ -182,7 +182,8 @@ describe("自分の参加予定", () => {
   it("自分の参加予定も20件ずつ", async () => {
     const ids: bigint[] = [];
     for (let i = 0; i < 21; i++) {
-      const id = await insertEvent(prisma, organizer, { startsAt: hoursFromNow(24 + i), deadlineAt: hoursFromNow(24 + i) });
+      const startsAt = hoursFromNow(24 + i);
+      const id = await insertEvent(prisma, organizer, { startsAt, deadlineAt: startsAt });
       await repo.register(id, user, new Date());
       ids.push(id);
     }

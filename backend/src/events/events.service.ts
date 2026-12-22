@@ -13,6 +13,8 @@ import {
   type EventRow,
   EventsRepository,
   HAS_REGISTRATIONS,
+  ORGANIZED_TABS,
+  type OrganizedTab,
 } from "./events.repository.js";
 import { checkWhole, createEventSchema, type EventData, normalizeTag, updateEventSchema } from "./events.schemas.js";
 
@@ -41,6 +43,9 @@ export type EventView = {
 };
 
 export type EventListView = { items: EventView[]; nextCursor: string | null };
+
+/** 主催するイベントの一覧。タブごとの件数も付ける（機能定義書 05 7章） */
+export type OrganizedListView = EventListView & { counts: Record<OrganizedTab, number> };
 
 export type CategoryView = { id: number; slug: string; name: string };
 
@@ -131,6 +136,24 @@ export class EventsService {
   }
 
   /**
+   * F-40 主催するイベント（機能定義書 05 4.1）。tab がなければ「公開中」。タブごとの件数も返す。
+   * 窓口は organizer.controller.ts。一覧の形にする所（toListView）を使い回すため、ここに置く
+   */
+  async listOrganized(viewerId: bigint, tab: unknown, cursor: unknown): Promise<OrganizedListView> {
+    if (tab !== undefined && !(typeof tab === "string" && Object.hasOwn(ORGANIZED_TABS, tab))) {
+      throw new ApiError(400, "BAD_REQUEST", "イベントの状態が正しくありません");
+    }
+    const which = (tab as OrganizedTab | undefined) ?? "published";
+    const decoded = readCursor(cursor, ORGANIZED_TABS[which].order);
+    const now = new Date();
+    const [page, counts] = await Promise.all([
+      this.events.listOrganized(viewerId, which, now, decoded),
+      this.events.countOrganized(viewerId, now),
+    ]);
+    return { ...(await this.toListView(viewerId, page, now)), counts };
+  }
+
+  /**
    * F-13 イベントを直す。主催者だけ。中止のイベントと、始まったあとの公開中のイベントは直せない。
    * 下書きは、開始が過ぎていても直せる（直してから公開するため）。
    * 送られてきた項目だけを変え、チェックは変えたあとの全体に対して行う（EVS-08〜EVS-11）
@@ -216,8 +239,11 @@ export class EventsService {
     return row;
   }
 
-  /** 主催者だけの操作。ほかの人には 403（下書きは、あること自体を知らせないため 404。EVS-07） */
-  private async findOwn(viewerId: bigint, id: bigint): Promise<EventRow> {
+  /**
+   * 主催者だけの操作。ほかの人には 403（下書きは、あること自体を知らせないため 404。EVS-07）。
+   * 主催者の画面（organizer/）でも同じ決まりで断るため、外からも使えるようにする（機能定義書 05 2章）
+   */
+  async findOwn(viewerId: bigint, id: bigint): Promise<EventRow> {
     const row = await this.findVisible(viewerId, id);
     if (row.organizerId !== viewerId) throw new ApiError(403, "FORBIDDEN", "この操作は主催者だけができます");
     return row;

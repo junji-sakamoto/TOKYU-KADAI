@@ -1,18 +1,21 @@
 // 画面からサーバーを呼ぶ関数の、本物の形(VITE_API_MODE=real。CR-004)。
-// 段階0で health、段階1でログインとプロフィール、段階2でイベント、段階3で探す、段階4で申し込みを本物にした。
-// ほかは、段階5〜8で機能を作るたびに、notYet を request の呼び出しに替える。
+// 段階0で health、段階1でログインとプロフィール、段階2でイベント、段階3で探す、段階4で申し込み、段階5で主催者の画面を本物にした。
+// ほかは、段階6〜8で機能を作るたびに、notYet を request の呼び出しに替える。
 // ダミー(src/mock)は読み込まない(組み立てた画面にダミーのデータを入れない。AP-15)。
 // 下の import type は型だけで、組み立てた出力には入らない
 import type { Api } from "./mock-api";
 import { toSearchParams } from "../lib/event-query";
-import { request } from "./http";
+import { request, requestBlob } from "./http";
 import {
   ApiError,
   type Category,
   type EventInput,
   type EventItem,
+  type EventStats,
   type Me,
+  type MyEventsTab,
   type Page,
+  type Participant,
   type UserProfile,
 } from "./types";
 
@@ -96,7 +99,22 @@ export const api: Api = {
       return toPage(await request<Page<ServerEvent>>("GET", `/me/registrations?${params.toString()}`));
     },
   },
-  organizer: { events: notYet, participants: notYet, csv: notYet, stats: notYet },
+  // 段階5(機能定義書 05 7章)。タブごとの件数(counts)は、そのまま返す
+  organizer: {
+    events: async (tab, cursor) => {
+      const params = new URLSearchParams({ tab });
+      if (cursor) params.set("cursor", cursor);
+      const page = await request<Page<ServerEvent> & { counts: Record<MyEventsTab, number> }>(
+        "GET",
+        `/me/events?${params.toString()}`,
+      );
+      return { ...toPage(page), counts: page.counts };
+    },
+    participants: (eventId) =>
+      request<{ registered: Participant[]; canceled: Participant[] }>("GET", `${eventPath(eventId)}/participants`),
+    csv: (eventId) => requestBlob(`${eventPath(eventId)}/participants.csv`),
+    stats: (eventId) => request<EventStats>("GET", `${eventPath(eventId)}/stats`),
+  },
   notifications: {
     list: notYet,
     unreadCount: notYet,

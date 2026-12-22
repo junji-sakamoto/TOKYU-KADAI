@@ -55,10 +55,11 @@ export const api = {
   organizer: {
     events: (tab: MyEventsTab, cursor?: string | null) => call(() => server.myEvents(tab, cursor)),
     participants: (eventId: string) => call(() => server.participants(eventId)),
-    csv: (eventId: string) =>
+    // 本物と同じく、ファイル(Blob)で返す(BOM を残すため。機能定義書 05 4.3)
+    csv: (eventId: string): Promise<Blob> =>
       call(() => {
         const p = server.participants(eventId);
-        return participantsCsv(p.registered, p.canceled);
+        return new Blob([participantsCsv(p.registered, p.canceled)], { type: "text/csv;charset=utf-8" });
       }),
     stats: (eventId: string) => call(() => server.stats(eventId)),
   },

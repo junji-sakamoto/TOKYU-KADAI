@@ -63,19 +63,38 @@ function refreshSession(): Promise<void> {
  * ダミー(src/mock)が投げるものと同じ形にそろえ、画面の側を変えずに済むようにする。
  * アクセストークンが切れていたら(401 TOKEN_EXPIRED)、1回だけ出し直して、同じ頼みを送り直す(機能定義書 01 4.2)
  */
-export async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
+export function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
+  return withRefresh(path, () => send<T>(method, path, body, readJson as (response: Response) => Promise<T>));
+}
+
+/**
+ * ファイル(CSV など)を、中身を変えずに受け取る(機能定義書 05 4.3)。
+ * 文字(response.text())で読むと、ブラウザが先頭の BOM を取り除き、Excel で文字化けするため、Blob のまま返す。
+ * 期限切れの出し直しと、エラーの読み方(JSON)は request と同じ
+ */
+export function requestBlob(path: string): Promise<Blob> {
+  return withRefresh(path, () => send("GET", path, undefined, (response) => response.blob()));
+}
+
+/** 期限切れ(401 TOKEN_EXPIRED)なら、1回だけ出し直して送り直す */
+async function withRefresh<T>(path: string, attempt: () => Promise<T>): Promise<T> {
   try {
-    return await send<T>(method, path, body);
+    return await attempt();
   } catch (error) {
     if (!(error instanceof ApiError) || error.code !== "TOKEN_EXPIRED" || AUTH_PATHS.has(path)) throw error;
   }
   await refreshSession();
   // 送り直しても切れていたら、そこで止める(出し直しはくり返さない。RF-04)
-  return send<T>(method, path, body);
+  return attempt();
 }
 
-/** 1回だけ送る */
-async function send<T>(method: Method, path: string, body?: unknown): Promise<T> {
+/** 1回だけ送る。成功のときの中身の読み方は readOk で決める(ふだんは JSON) */
+async function send<T>(
+  method: Method,
+  path: string,
+  body?: unknown,
+  readOk: (response: Response) => Promise<T> = readJson as (response: Response) => Promise<T>,
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
@@ -91,10 +110,9 @@ async function send<T>(method: Method, path: string, body?: unknown): Promise<T>
   }
 
   if (response.status === 204) return undefined as T;
+  if (response.ok) return readOk(response);
 
   const data = await readJson(response);
-  if (response.ok) return data as T;
-
   if (isErrorBody(data)) {
     const { code, message, fields, errorId } = data.error;
     throw new ApiError(response.status, code, message, fields, errorId);

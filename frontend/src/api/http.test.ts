@@ -1,7 +1,7 @@
 // サーバーを呼ぶ共通の部分(docs/テスト設計/04_画面のロジック.md AP-01〜09)。
 // 本物のサーバーは呼ばず、fetch をまねにする
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { request, setSessionExpiredHandler } from "./http";
+import { request, requestBlob, setSessionExpiredHandler } from "./http";
 import { ApiError, errorMessage } from "./types";
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -206,5 +206,29 @@ describe("request の送り方", () => {
     const [, init] = fetchMock.mock.calls[0];
     expect(init?.headers).toEqual({ "Content-Type": "application/json" });
     expect(init?.body).toBe('{"a":1}');
+  });
+});
+
+describe("requestBlob(段階5。CSV)", () => {
+  // AP-28
+  it("期限切れなら1回だけ出し直して送り直し、ファイルを受け取る", async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(401, { error: { code: "TOKEN_EXPIRED", message: "期限切れ" } }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response("\uFEFF表示名\r\n", { headers: { "Content-Type": "text/csv; charset=utf-8" } }));
+    const blob = await requestBlob("/events/1/participants.csv");
+    expect(fetchMock.mock.calls.map(([url, init]) => `${init?.method} ${String(url)}`)).toEqual([
+      "GET /api/events/1/participants.csv",
+      "POST /api/auth/refresh",
+      "GET /api/events/1/participants.csv",
+    ]);
+    expect([...new Uint8Array(await blob.arrayBuffer()).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+  });
+
+  // AP-28
+  it("断られたときは、エラーの JSON から ApiError を作る", async () => {
+    fetchMock.mockResolvedValue(json(403, { error: { code: "FORBIDDEN", message: "この操作は主催者だけができます" } }));
+    const error = await errorOf(requestBlob("/events/1/participants.csv"));
+    expect(error).toMatchObject({ status: 403, code: "FORBIDDEN", message: "この操作は主催者だけができます" });
   });
 });
