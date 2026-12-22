@@ -155,6 +155,28 @@ export class EventsRepository {
       : this.page({ ...registered, status: { in: ["PUBLISHED", "CANCELED"] }, endsAt: { gt: now } }, "start", cursor);
   }
 
+  /**
+   * その人が主催するイベントを、タブで分けて20件ずつ（機能定義書 05 4.1、F-40）。
+   * 公開中は、開催中のものも含めて、まだ終わっていないもの。終わったもの（終わり＝今も含む）は終了
+   */
+  listOrganized(organizerId: bigint, tab: OrganizedTab, now: Date, cursor: Cursor | null): Promise<EventPage> {
+    const { where, order } = ORGANIZED_TABS[tab];
+    return this.page({ organizerId, ...where(now) }, order, cursor);
+  }
+
+  /** タブごとの件数を、1回の集計で数える（機能定義書 05 4.1。条件は ORGANIZED_TABS と同じ） */
+  async countOrganized(organizerId: bigint, now: Date): Promise<Record<OrganizedTab, number>> {
+    const [row] = await this.prisma.$queryRaw<Record<OrganizedTab, number>[]>`
+      SELECT
+        count(*) FILTER (WHERE status = 'DRAFT')::int AS draft,
+        count(*) FILTER (WHERE status = 'PUBLISHED' AND ends_at > ${now})::int AS published,
+        count(*) FILTER (WHERE status = 'CANCELED')::int AS canceled,
+        count(*) FILTER (WHERE status = 'PUBLISHED' AND ends_at <= ${now})::int AS ended
+      FROM events
+      WHERE organizer_id = ${organizerId}`;
+    return row;
+  }
+
   /** 1件多く取り、続きがあるかを知る。並べ替えの値が同じものは ID の順にする */
   private async page(where: Prisma.EventWhereInput, order: EventOrder, cursor: Cursor | null): Promise<EventPage> {
     const sort = ORDERS[order];
@@ -243,6 +265,17 @@ const ORDERS: Record<EventOrder, Order> = {
     after: afterDate("startsAt", "lt"),
     cursorOf: (row) => ({ order: "past", at: row.startsAt, id: row.id }),
   },
+};
+
+/** 主催するイベントのタブ（機能定義書 05 4.1） */
+export type OrganizedTab = "draft" | "published" | "canceled" | "ended";
+
+/** タブごとの条件と順番。下書きは作った新しい順、公開中は開始の早い順、中止と終了は開始の新しい順 */
+export const ORGANIZED_TABS: Record<OrganizedTab, { where: (now: Date) => Prisma.EventWhereInput; order: EventOrder }> = {
+  draft: { where: () => ({ status: "DRAFT" }), order: "new" },
+  published: { where: (now) => ({ status: "PUBLISHED", endsAt: { gt: now } }), order: "start" },
+  canceled: { where: () => ({ status: "CANCELED" }), order: "past" },
+  ended: { where: (now) => ({ status: "PUBLISHED", endsAt: { lte: now } }), order: "past" },
 };
 
 /**

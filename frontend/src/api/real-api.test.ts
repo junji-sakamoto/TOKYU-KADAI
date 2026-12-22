@@ -1,4 +1,4 @@
-// 段階1〜段階4で本物にした呼び出し(docs/テスト設計/04_画面のロジック.md AP-17、18、20〜25)。
+// 段階1〜段階5で本物にした呼び出し(docs/テスト設計/04_画面のロジック.md AP-17、18、20〜27)。
 // fetch をまねにして、どの窓口をどう呼ぶかを確かめる
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./real-api";
@@ -199,11 +199,50 @@ describe("申し込みの呼び出し(段階4)", () => {
   });
 });
 
-describe("段階4より後の呼び出し", () => {
-  // AP-20(段階2、段階4で書き換え)
+describe("主催者の呼び出し(段階5)", () => {
+  // AP-26
+  it("主催するイベントは、タブと続きの印を付けて GET し、段階8の項目を埋め、件数をそのまま返す", async () => {
+    const counts = { draft: 1, published: 2, canceled: 0, ended: 3 };
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(Response.json({ items: [{ ...serverEvent, isOrganizer: true }], nextCursor: null, counts })),
+    );
+    const page = await api.organizer.events("draft");
+    expect(firstCall()).toMatchObject({ method: "GET", url: "/api/me/events?tab=draft" });
+    expect(page.counts).toEqual(counts);
+    expect(page.items[0]).toMatchObject({ id: "12", questionCount: 0, feedback: null, canAnnounce: true });
+    fetchMock.mockClear();
+    await api.organizer.events("ended", "a+b/c");
+    expect(firstCall().url).toBe("/api/me/events?tab=ended&cursor=a%2Bb%2Fc");
+  });
+
+  // AP-26
+  it("参加者と数字は、そのイベントの participants と stats を GET する", async () => {
+    await api.organizer.participants("12");
+    await api.organizer.stats("12");
+    expect(fetchMock.mock.calls.map(([url, init]) => `${init?.method} ${String(url)}`)).toEqual([
+      "GET /api/events/12/participants",
+      "GET /api/events/12/stats",
+    ]);
+  });
+
+  // AP-27
+  it("CSV は、中身を変えずにファイル(Blob)のまま受け取る。先頭の BOM が残る", async () => {
+    const bytes = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode("表示名\r\n")]);
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(new Response(bytes, { headers: { "Content-Type": "text/csv; charset=utf-8" } })),
+    );
+    const blob = await api.organizer.csv("12");
+    expect(firstCall()).toMatchObject({ method: "GET", url: "/api/events/12/participants.csv" });
+    expect(blob).toBeInstanceOf(Blob);
+    expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([...bytes]);
+  });
+});
+
+describe("段階5より後の呼び出し", () => {
+  // AP-20(段階2、段階4、段階5で書き換え)
   it.each([
-    ["主催するイベント", () => api.organizer.events("draft")],
     ["通知", () => api.notifications.list()],
+    ["カレンダー", () => api.calendar("2027-01-01", "2027-02-01", "all")],
   ])("%s は、まだ作っていない扱いのまま。fetch を呼ばない", async (_label, call) => {
     const error = await call().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);

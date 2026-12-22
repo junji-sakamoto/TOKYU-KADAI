@@ -11,6 +11,7 @@ const NOW = new Date("2027-01-01T00:00:00.000Z");
 const ORGANIZER = 1n;
 const OTHER = 2n;
 const hours = (h: number) => new Date(NOW.getTime() + h * 3_600_000);
+const COUNTS = { draft: 1, published: 2, canceled: 0, ended: 3 };
 
 function row(overrides: Partial<EventRow> = {}): EventRow {
   return {
@@ -74,6 +75,8 @@ beforeEach(() => {
     listPublished: vi.fn<EventsRepository["listPublished"]>().mockResolvedValue({ rows: [], next: null }),
     listPublishedByOrganizer: vi.fn<EventsRepository["listPublishedByOrganizer"]>().mockResolvedValue({ rows: [], next: null }),
     listRegistered: vi.fn<EventsRepository["listRegistered"]>().mockResolvedValue({ rows: [], next: null }),
+    listOrganized: vi.fn<EventsRepository["listOrganized"]>().mockResolvedValue({ rows: [], next: null }),
+    countOrganized: vi.fn<EventsRepository["countOrganized"]>().mockResolvedValue(COUNTS),
     registeredEventIds: vi.fn<EventsRepository["registeredEventIds"]>().mockResolvedValue(new Set()),
     suggestTags: vi.fn<EventsRepository["suggestTags"]>().mockResolvedValue([]),
   };
@@ -398,5 +401,47 @@ describe("自分の参加予定の時期（段階4）", () => {
     await service.listRegistered(OTHER, "past", pastCursor);
     expect(repo.listRegistered.mock.calls[0][3]).toEqual({ order: "past", at: NOW, id: 1n });
     expect(await failure(service.listRegistered(OTHER, "upcoming", pastCursor))).toMatchObject({ status: 400 });
+  });
+});
+
+describe("主催するイベントのタブ（段階5）", () => {
+  // OGS-01
+  it("tab がなければ「公開中」で読み、タブごとの件数も返す", async () => {
+    repo.listOrganized.mockResolvedValue({ rows: [row()], next: null });
+    const result = await service.listOrganized(ORGANIZER, undefined, undefined);
+    expect(repo.listOrganized).toHaveBeenCalledWith(ORGANIZER, "published", NOW, null);
+    expect(repo.countOrganized).toHaveBeenCalledWith(ORGANIZER, NOW);
+    expect(result.counts).toEqual(COUNTS);
+    expect(result.items.map((e) => [e.id, e.isOrganizer])).toEqual([["10", true]]);
+  });
+
+  // OGS-01
+  it.each(["draft", "published", "canceled", "ended"])("%s のタブで読む", async (tab) => {
+    await service.listOrganized(ORGANIZER, tab, undefined);
+    expect(repo.listOrganized.mock.calls[0][1]).toBe(tab);
+  });
+
+  // OGS-01
+  it.each([["abc"], [["draft", "ended"]], ["toString"]])("決めたタブでなければ 400（%j）", async (tab) => {
+    expect(await failure(service.listOrganized(ORGANIZER, tab, undefined))).toMatchObject({
+      status: 400,
+      code: "BAD_REQUEST",
+    });
+    expect(repo.listOrganized).not.toHaveBeenCalled();
+  });
+
+  // OGS-01
+  it("続きの印は、タブの並べ替えに合うものだけ（下書き＝作った新しい順、中止と終了＝開始の新しい順）", async () => {
+    const newCursor = encodeCursor({ order: "new", at: NOW, id: 1n });
+    const pastCursor = encodeCursor({ order: "past", at: NOW, id: 1n });
+    await service.listOrganized(ORGANIZER, "draft", newCursor);
+    await service.listOrganized(ORGANIZER, "ended", pastCursor);
+    await service.listOrganized(ORGANIZER, "canceled", pastCursor);
+    expect(repo.listOrganized.mock.calls.map((c) => c[3])).toEqual([
+      { order: "new", at: NOW, id: 1n },
+      { order: "past", at: NOW, id: 1n },
+      { order: "past", at: NOW, id: 1n },
+    ]);
+    expect(await failure(service.listOrganized(ORGANIZER, "published", pastCursor))).toMatchObject({ status: 400 });
   });
 });

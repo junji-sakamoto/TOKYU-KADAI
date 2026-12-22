@@ -3,6 +3,7 @@
 // 画面の frontend/src/lib/event-query.ts と決まりをそろえる（画面は、形がおかしい条件を外してから送る）
 import { z } from "zod";
 import { ApiError } from "../common/api-error.js";
+import { DAY_MS, JST_OFFSET_MS } from "../common/jst.js";
 import { countChars, trimAll } from "../common/text.js";
 import { normalizeTag } from "./events.schemas.js";
 
@@ -33,9 +34,6 @@ const MAX_WORDS = 5;
 const MAX_TAGS = 5;
 const MAX_Q_CHARS = 100;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-/** 日本時間は UTC より9時間進んでいる。日本には夏時間がないので、いつも9時間でよい */
-const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 const invalid = () => new ApiError(400, "BAD_REQUEST", "検索の条件が正しくありません");
 

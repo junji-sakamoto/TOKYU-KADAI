@@ -39,8 +39,8 @@ export default function EventStatsPage() {
 
   const downloadCsv = async () => {
     try {
-      const csv = await api.organizer.csv(id);
-      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      // 受け取ったファイルを作り直さずにダウンロードさせる(先頭の BOM を残す。Excel の文字化けを防ぐ)
+      const url = URL.createObjectURL(await api.organizer.csv(id));
       const a = document.createElement("a");
       a.href = url;
       a.download = `participants-${id}.csv`;
@@ -84,7 +84,11 @@ export default function EventStatsPage() {
         </h2>
         <div className="mt-3 h-56" aria-hidden="true">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={s.daily.map((d) => ({ ...d, label: d.date.slice(5).replace("-", "/") }))}>
+            {/* 読み上げとキーボードでは表を使うので、グラフは Tab で止まらないようにする(accessibilityLayer。止まると、読み上げでは何もない所に止まる) */}
+            <BarChart
+              data={s.daily.map((d) => ({ ...d, label: d.date.slice(5).replace("-", "/") }))}
+              accessibilityLayer={false}
+            >
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="label" fontSize={12} />
               <YAxis allowDecimals={false} fontSize={12} width={32} />
@@ -163,7 +167,7 @@ function FeedbackSection({ summary: f }: { summary: FeedbackSummary }) {
           </p>
           <div className="mt-3 h-40" aria-hidden="true">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={bars} layout="vertical">
+              <BarChart data={bars} layout="vertical" accessibilityLayer={false}>
                 <XAxis type="number" allowDecimals={false} fontSize={12} />
                 <YAxis type="category" dataKey="star" fontSize={12} width={32} tickFormatter={(v) => `★${v}`} />
                 <Tooltip formatter={(v) => [`${v}件`, "回答"]} />
