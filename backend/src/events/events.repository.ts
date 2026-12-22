@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { type Category, type Event, Prisma } from "../generated/prisma/client.js";
+import { type CreatedNotification, insertForRegistrants } from "../notifications/notifications.sql.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import type { Cursor } from "./cursor.js";
 import type { EventData } from "./events.schemas.js";
@@ -27,6 +28,8 @@ export const CAPACITY_TOO_SMALL = "capacityTooSmall" as const;
 export const HAS_REGISTRATIONS = "hasRegistrations" as const;
 /** 直そうとしたときに、もう中止か開始済みだった */
 export const NOT_OPEN = "notOpen" as const;
+/** 直せた。同じトランザクションで作った通知（COMMIT のあとに送る）も返す */
+export type Updated = { kind: "ok"; notifications: CreatedNotification[] };
 
 /** イベント、タグ、カテゴリの読み書き（docs/データ設計.md 2.4〜2.8、4章。観点表 01 EVR） */
 @Injectable()
@@ -62,13 +65,14 @@ export class EventsRepository {
    * 定員は「今の参加者数より少なくない」ときだけ変える条件付きの UPDATE にする。直している最中に申し込みが増えても守られる。
    * 下書き、または公開中でまだ始まっていないときだけ直す（確かめたあとに別の操作で中止・開始されても書き換えない）。
    * 下書きは、開始が過ぎていても直せる（直してから公開するため。機能定義書 02 4.4）。
-   * 開始の日時を変えたら、申し込みの「リマインダーを送った」印を空に戻す。タグは、つながりをすべて消してから付け直す
+   * 開始の日時を変えたら、申し込みの「リマインダーを送った」印を空に戻す。タグは、つながりをすべて消してから付け直す。
+   * notifyRegistrants なら、申し込み中の人に「変更」の通知を、同じトランザクションで作る（機能定義書 06 4.4）
    */
   async update(
     id: bigint,
     data: Partial<EventData>,
-    options: { startsAtChanged: boolean; now: Date },
-  ): Promise<"ok" | typeof CAPACITY_TOO_SMALL | typeof NOT_OPEN> {
+    options: { startsAtChanged: boolean; notifyRegistrants?: boolean; now: Date },
+  ): Promise<Updated | typeof CAPACITY_TOO_SMALL | typeof NOT_OPEN> {
     const { tags, ...event } = data;
     return this.prisma.$transaction(async (tx) => {
       const open: Prisma.EventWhereInput = {
@@ -90,7 +94,11 @@ export class EventsRepository {
         await tx.eventTag.deleteMany({ where: { eventId: id } });
         await attachTags(tx, id, tags);
       }
-      return "ok";
+      // タイトルを同時に変えたときも、新しいタイトルで通知を作る（UPDATE のあとに読むため）
+      const notifications = options.notifyRegistrants
+        ? await insertForRegistrants(tx, id, "EVENT_UPDATED", options.now)
+        : [];
+      return { kind: "ok", notifications } satisfies Updated;
     });
   }
 
@@ -103,13 +111,19 @@ export class EventsRepository {
     return count > 0;
   }
 
-  /** 中止する。公開中で、まだ始まっていないときだけ（機能定義書 02 4.6）。申し込みの行と参加者数はそのまま残す */
-  async cancel(id: bigint, now: Date): Promise<boolean> {
-    const { count } = await this.prisma.event.updateMany({
-      where: { id, status: "PUBLISHED", startsAt: { gt: now } },
-      data: { status: "CANCELED", canceledAt: now },
+  /**
+   * 中止する。公開中で、まだ始まっていないときだけ（機能定義書 02 4.6）。申し込みの行と参加者数はそのまま残す。
+   * 申し込み中の人への「中止」の通知を、同じトランザクションで作って返す。中止できなければ null
+   */
+  async cancel(id: bigint, now: Date): Promise<CreatedNotification[] | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.event.updateMany({
+        where: { id, status: "PUBLISHED", startsAt: { gt: now } },
+        data: { status: "CANCELED", canceledAt: now },
+      });
+      if (count === 0) return null;
+      return insertForRegistrants(tx, id, "EVENT_CANCELED", now);
     });
-    return count > 0;
   }
 
   /**

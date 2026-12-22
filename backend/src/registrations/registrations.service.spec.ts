@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import { ApiError } from "../common/api-error.js";
 import type { EventRow, EventsRepository } from "../events/events.repository.js";
+import type { NotificationsService } from "../notifications/notifications.service.js";
 import { ALREADY_REGISTERED, REJECTED, type RegistrationsRepository } from "./registrations.repository.js";
 import { RegistrationsService } from "./registrations.service.js";
 
@@ -42,22 +43,26 @@ function row(overrides: Partial<EventRow> = {}): EventRow {
 
 let registrations: { register: Mock<RegistrationsRepository["register"]>; cancel: Mock<RegistrationsRepository["cancel"]> };
 let events: { findById: Mock<EventsRepository["findById"]>; registeredEventIds: Mock<EventsRepository["registeredEventIds"]> };
+let notifications: { deliver: Mock<NotificationsService["deliver"]> };
 let service: RegistrationsService;
+const CREATED = [{ id: 1n, userId: USER, eventId: EVENT, type: "REGISTRATION_CONFIRMED" as const }];
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   registrations = {
     register: vi.fn<RegistrationsRepository["register"]>().mockResolvedValue(REJECTED),
-    cancel: vi.fn<RegistrationsRepository["cancel"]>().mockResolvedValue({ kind: "canceled", registeredCount: 18, capacity: 30 }),
+    cancel: vi.fn<RegistrationsRepository["cancel"]>().mockResolvedValue({ kind: "canceled", registeredCount: 18, capacity: 30, notifications: CREATED }),
   };
   events = {
     findById: vi.fn<EventsRepository["findById"]>().mockResolvedValue(row()),
     registeredEventIds: vi.fn<EventsRepository["registeredEventIds"]>().mockResolvedValue(new Set()),
   };
+  notifications = { deliver: vi.fn<NotificationsService["deliver"]>().mockResolvedValue(0) };
   service = new RegistrationsService(
     registrations as unknown as RegistrationsRepository,
     events as unknown as EventsRepository,
+    notifications as unknown as NotificationsService,
   );
 });
 afterEach(() => {
@@ -79,6 +84,7 @@ describe("申し込む", () => {
       registration: { id: 5n, registeredAt: NOW },
       registeredCount: 19,
       capacity: 30,
+      notifications: CREATED,
     });
     await expect(service.register(USER, EVENT)).resolves.toEqual({
       registration: { id: "5", eventId: "10", status: "REGISTERED", registeredAt: NOW.toISOString() },
@@ -89,6 +95,8 @@ describe("申し込む", () => {
     expect(registrations.register).toHaveBeenCalledWith(EVENT, USER, NOW);
     // 成功したときは、読み直さない
     expect(events.findById).not.toHaveBeenCalled();
+    // RS-09 同じトランザクションで作った通知を、COMMIT のあとに送る
+    expect(notifications.deliver).toHaveBeenCalledWith(CREATED);
   });
 
   // RS-02
@@ -153,6 +161,8 @@ describe("キャンセルする", () => {
   it("キャンセルでき、新しい参加者数と残りの席を返す", async () => {
     await expect(service.cancel(USER, EVENT)).resolves.toEqual({ registeredCount: 18, remainingSeats: 12 });
     expect(registrations.cancel).toHaveBeenCalledWith(EVENT, USER, NOW);
+    // RS-09 主催者への通知を、COMMIT のあとに送る
+    expect(notifications.deliver).toHaveBeenCalledWith(CREATED);
   });
 
   // RS-07

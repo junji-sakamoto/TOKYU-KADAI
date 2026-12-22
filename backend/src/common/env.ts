@@ -85,6 +85,25 @@ const envSchema = z.object({
   THROTTLE_REGISTER_LIMIT: positiveInt().default(10),
   // アクセストークンの期限（秒）。ふだんは15分。E2E でだけ短くする（4.2）
   ACCESS_TOKEN_TTL_SECONDS: positiveInt().default(900),
+
+  // --- 段階6：通知（docs/機能定義書/06_通知.md） ---
+  // メールの送り方。log なら送らずにサーバーのログに件名を出すだけ（手元と自動テスト）、resend なら Resend で送る（4.3）
+  MAIL_DRIVER: z.enum(["log", "resend"], { error: "log か resend にしてください" }).default("log"),
+  // メールの送り元。resend のときは要る
+  MAIL_FROM: z.string().optional(),
+  // Resend の API キー。resend のときは要る
+  RESEND_API_KEY: z.string().optional(),
+  // メールの本文に書く、イベントの詳細の URL の始まり（末尾の / は取る）
+  APP_URL: z
+    .url({ protocol: /^https?$/, error: "http:// か https:// で始まる URL にしてください" })
+    .default("http://localhost:5173")
+    .transform((value) => value.replace(/\/+$/, "")),
+  // リマインダーの窓口の合言葉（4.5）。書かなければ、窓口はいつも断る
+  REMINDER_SECRET: z.string().min(32, "32文字以上の推測されにくい値にしてください").optional(),
+}).superRefine((env, context) => {
+  if (env.MAIL_DRIVER !== "resend") return;
+  if (!env.MAIL_FROM) context.addIssue({ code: "custom", path: ["MAIL_FROM"], message: "MAIL_DRIVER が resend のときは、送り元を設定してください" });
+  if (!env.RESEND_API_KEY) context.addIssue({ code: "custom", path: ["RESEND_API_KEY"], message: "MAIL_DRIVER が resend のときは、API キーを設定してください" });
 });
 
 /** 1以上の整数 */
@@ -105,7 +124,7 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
   return parseWith(envSchema, source);
 }
 
-const databaseEnvSchema = envSchema.pick({ DATABASE_URL: true });
+const databaseEnvSchema = z.object({ DATABASE_URL: envSchema.shape.DATABASE_URL });
 
 /** データベースの接続先だけを確かめる（PrismaService が使う。ほかの値がなくても、表を作る・テストで読み書きするのに使える） */
 export function parseDatabaseEnv(source: Record<string, string | undefined>): z.infer<typeof databaseEnvSchema> {

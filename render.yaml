@@ -45,4 +45,15 @@ services:
       # HTTPS でだけ Cookie を送る
       - key: COOKIE_SECURE
         value: "true"
-      # ほかの値（Resend のキーなど）は、それを使う段階で足す
+      # 通知（段階6）。メールは Resend で送る。送り元、キー、公開した URL、合言葉は Render の画面で入れる
+      - key: MAIL_DRIVER
+        value: resend
+      - key: MAIL_FROM
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: APP_URL
+        sync: false
+      # GitHub の Secrets の REMINDER_SECRET と同じ値にする（.github/workflows/reminder.yml）
+      - key: REMINDER_SECRET
+        sync: false

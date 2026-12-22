@@ -40,5 +40,7 @@ import { RefreshTokensRepository } from "./refresh-tokens.repository.js";
     { provide: APP_GUARD, useClass: OriginGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
+  // リアルタイムの通知の接続でも、同じやり方でアクセストークンを確かめる（notifications.gateway.ts）
+  exports: [AuthService],
 })
 export class AuthModule {}

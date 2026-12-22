@@ -1,8 +1,10 @@
 import { type CanActivate, type ExecutionContext, Inject, Injectable } from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
 import type { Request } from "express";
 import { ApiError } from "../common/api-error.js";
 import { APP_ENV } from "../common/env.module.js";
 import type { Env } from "../common/env.js";
+import { SKIP_ORIGIN_CHECK } from "./public.decorator.js";
 
 /** データを変える頼み */
 const CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -14,11 +16,16 @@ const CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  */
 @Injectable()
 export class OriginGuard implements CanActivate {
-  constructor(@Inject(APP_ENV) private readonly env: Env) {}
+  constructor(
+    @Inject(APP_ENV) private readonly env: Env,
+    private readonly reflector: Reflector,
+  ) {}
 
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest<Request>();
     if (!CHANGING_METHODS.has(request.method)) return true;
+    const skip = this.reflector.getAllAndOverride<boolean>(SKIP_ORIGIN_CHECK, [context.getHandler(), context.getClass()]);
+    if (skip) return true;
     const origin = request.headers.origin;
     if (typeof origin === "string" && this.env.ALLOWED_ORIGINS.includes(origin)) return true;
     throw new ApiError(403, "ORIGIN_NOT_ALLOWED", "この送り元からの操作は受け付けていません");

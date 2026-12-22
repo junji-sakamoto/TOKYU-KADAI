@@ -170,3 +170,31 @@ describe("parseEnv（段階1：ログイン）", () => {
     expect(parseDatabaseEnv({ DATABASE_URL: VALID.DATABASE_URL })).toEqual({ DATABASE_URL: VALID.DATABASE_URL });
   });
 });
+
+describe("parseEnv（段階6：通知）", () => {
+  // EV-18
+  it("書かなければ、メールはログだけ、APP_URL は http://localhost:5173、合言葉はなし", () => {
+    const env = parseEnv(VALID);
+    expect(env).toMatchObject({ MAIL_DRIVER: "log", APP_URL: "http://localhost:5173" });
+    expect(env.REMINDER_SECRET).toBeUndefined();
+  });
+
+  // EV-19
+  it("MAIL_DRIVER が resend なら、送り元と API キーが要る。値はエラーの文言に出さない", () => {
+    const message = errorOf({ ...VALID, MAIL_DRIVER: "resend" });
+    expect(message).toContain("MAIL_FROM");
+    expect(message).toContain("RESEND_API_KEY");
+    expect(parseEnv({ ...VALID, MAIL_DRIVER: "resend", MAIL_FROM: "a@example.com", RESEND_API_KEY: "re_secret" }).MAIL_DRIVER).toBe("resend");
+    expect(errorOf({ ...VALID, MAIL_DRIVER: "smtp" })).toContain("MAIL_DRIVER");
+  });
+
+  // EV-20
+  it("REMINDER_SECRET は32文字以上。APP_URL の末尾の / は取る", () => {
+    expect(errorOf({ ...VALID, REMINDER_SECRET: "short-secret" })).not.toContain("short-secret");
+    expect(errorOf({ ...VALID, REMINDER_SECRET: "x".repeat(31) })).toContain("REMINDER_SECRET");
+    expect(parseEnv({ ...VALID, REMINDER_SECRET: "x".repeat(32), APP_URL: "https://example.com/" })).toMatchObject({
+      REMINDER_SECRET: "x".repeat(32),
+      APP_URL: "https://example.com",
+    });
+  });
+});

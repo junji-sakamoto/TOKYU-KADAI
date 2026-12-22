@@ -91,7 +91,7 @@ describe("キャンセルする", () => {
     const eventId = await insertEvent(prisma, organizer);
     await repo.register(eventId, user, new Date());
     const now = new Date();
-    expect(await repo.cancel(eventId, user, now)).toEqual({ kind: "canceled", registeredCount: 0, capacity: 10 });
+    expect(await repo.cancel(eventId, user, now)).toMatchObject({ kind: "canceled", registeredCount: 0, capacity: 10 });
     expect(await counts(eventId)).toEqual({ registeredCount: 0, registered: 0, rows: 1 });
     const row = await prisma.registration.findFirstOrThrow({ where: { eventId, userId: user } });
     expect(row.status).toBe("CANCELED");
@@ -193,5 +193,53 @@ describe("自分の参加予定", () => {
     const second = await events.listRegistered(user, false, new Date(), first.next);
     expect(second.rows.map((r) => r.id)).toEqual([ids[20]]);
     expect(second.next).toBeNull();
+  });
+});
+
+describe("通知の行（段階6）", () => {
+  // RR-11（機能定義書 04 4.1、06 4.4）
+  it("申し込むと、同じトランザクションで本人と主催者の通知の行を作る", async () => {
+    const eventId = await insertEvent(prisma, organizer);
+    const result = await repo.register(eventId, user, new Date());
+    expect(result.kind === "registered" && result.notifications.map((n) => [n.type, n.userId])).toEqual([
+      ["REGISTRATION_CONFIRMED", user],
+      ["NEW_REGISTRATION", organizer],
+    ]);
+    const rows = await prisma.notification.findMany({ orderBy: { id: "asc" } });
+    expect(rows.map((n) => [n.type, n.actorId, n.eventTitle])).toEqual([
+      ["REGISTRATION_CONFIRMED", null, "React 入門"],
+      ["NEW_REGISTRATION", user, "React 入門"],
+    ]);
+  });
+
+  // RR-12 取り消したときは、通知の行も残らない
+  it("申し込めなかったとき（すでに申し込み中、満席）は、通知の行を作らない", async () => {
+    const eventId = await insertEvent(prisma, organizer, { capacity: 2 });
+    await repo.register(eventId, user, new Date());
+    await repo.register(eventId, await insertUser(prisma, "2人目"), new Date());
+    const before = await prisma.notification.count();
+    // 席がもうないので、すでに申し込み中の人も、ほかの人も申し込めない（足し算の UPDATE で止まる）
+    expect(await repo.register(eventId, user, new Date())).toBe(REJECTED);
+    expect(await repo.register(eventId, await insertUser(prisma, "3人目"), new Date())).toBe(REJECTED);
+    // 席があっても、すでに申し込み中なら取り消す（行を作ったあとのロールバック）
+    const roomy = await insertEvent(prisma, organizer, { capacity: 5 });
+    await repo.register(roomy, user, new Date());
+    const before2 = await prisma.notification.count();
+    expect((await repo.register(roomy, user, new Date())).kind).toBe("alreadyRegistered");
+    expect(await prisma.notification.count()).toBe(before2);
+    expect(before2 - before).toBe(2);
+  });
+
+  // RR-13
+  it("キャンセルすると主催者に通知の行を作り、キャンセルできなければ作らない", async () => {
+    const eventId = await insertEvent(prisma, organizer);
+    await repo.register(eventId, user, new Date());
+    const result = await repo.cancel(eventId, user, new Date());
+    expect(result.kind === "canceled" && result.notifications.map((n) => [n.type, n.userId])).toEqual([
+      ["REGISTRATION_CANCELED", organizer],
+    ]);
+    const before = await prisma.notification.count();
+    expect((await repo.cancel(eventId, user, new Date())).kind).toBe("refused");
+    expect(await prisma.notification.count()).toBe(before);
   });
 });

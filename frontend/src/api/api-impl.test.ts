@@ -38,7 +38,8 @@ describe("本物の形(real)", () => {
 
   // AP-13
   it("まだ作っていない機能は NOT_IMPLEMENTED で返し、fetch を呼ばない", async () => {
-    const error = await realApi.notifications.list().catch((e: unknown) => e);
+    // 段階6で通知を本物にしたので、段階7のカレンダーで確かめる
+    const error = await realApi.calendar("2027-01-01", "2027-02-01", "all").catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).code).toBe("NOT_IMPLEMENTED");
     expect(errorMessage(error)).toBe("この機能はまだ作っていません");

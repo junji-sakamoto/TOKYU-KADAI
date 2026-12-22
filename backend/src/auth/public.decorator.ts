@@ -9,6 +9,14 @@ export const IS_PUBLIC = "isPublic";
  */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 
+export const SKIP_ORIGIN_CHECK = "skipOriginCheck";
+
+/**
+ * 送り元（Origin）の確認をしない窓口に付ける。ブラウザからではなく、合言葉で守る窓口だけに使う
+ * （リマインダーの窓口。GitHub Actions の curl は Origin を付けない。Cookie を使わないので、なりすましの心配がない）
+ */
+export const SkipOriginCheck = () => SetMetadata(SKIP_ORIGIN_CHECK, true);
+
 /** ログインのガードが確かめた人の ID を置いた、頼みごと */
 export type AuthedRequest = Request & { userId?: bigint };
 

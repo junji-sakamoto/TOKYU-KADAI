@@ -67,8 +67,12 @@ export const api = {
     list: (cursor?: string | null) => call(() => server.notifications(cursor)),
     unreadCount: () => call(() => server.unreadCount()),
     markRead: (ids: string[]) => call(() => server.markRead(ids)),
-    /** リアルタイムの通知を受け取る(本番では Socket.IO の notification:new) */
-    subscribe: subscribeNotifications,
+    /**
+     * リアルタイムの通知を受け取る(本番では Socket.IO の notification:new)。
+     * onReconnect は、つなぎ直したときに呼ぶ(本物だけ。ダミーは切れないので呼ばない)
+     */
+    subscribe: (listener: Parameters<typeof subscribeNotifications>[0], _onReconnect?: () => void) =>
+      subscribeNotifications(listener),
   },
   calendar: (from: string, to: string, scope: "all" | "mine") => call(() => server.calendar(from, to, scope)),
   // 08 やり取り

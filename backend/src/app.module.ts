@@ -8,6 +8,7 @@ import { ApiErrorFilter } from "./common/api-error.filter.js";
 import { EnvModule } from "./common/env.module.js";
 import type { Env } from "./common/env.js";
 import { EventsModule } from "./events/events.module.js";
+import { NotificationsModule } from "./notifications/notifications.module.js";
 import { OrganizerModule } from "./organizer/organizer.module.js";
 import { RegistrationsModule } from "./registrations/registrations.module.js";
 import { UsersModule } from "./users/users.module.js";
@@ -53,6 +54,7 @@ export class AppModule {
         EventsModule,
         RegistrationsModule,
         OrganizerModule,
+        NotificationsModule,
         ...frontendModule(options.frontendDir),
       ],
       controllers: [HealthController],

@@ -1,4 +1,4 @@
-// 段階1〜段階5で本物にした呼び出し(docs/テスト設計/04_画面のロジック.md AP-17、18、20〜27)。
+// 段階1〜段階6で本物にした呼び出し(docs/テスト設計/04_画面のロジック.md AP-17、18、20〜29)。
 // fetch をまねにして、どの窓口をどう呼ぶかを確かめる
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./real-api";
@@ -238,11 +238,36 @@ describe("主催者の呼び出し(段階5)", () => {
   });
 });
 
-describe("段階5より後の呼び出し", () => {
-  // AP-20(段階2、段階4、段階5で書き換え)
+describe("通知の呼び出し(段階6)", () => {
+  // AP-29
+  it("一覧は GET /api/notifications。続きの印を付ける", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json({ items: [], nextCursor: null })));
+    await api.notifications.list("abc");
+    expect(firstCall()).toEqual({ method: "GET", url: "/api/notifications?cursor=abc", body: undefined });
+  });
+
+  it("未読の数は、数だけを返す", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json({ unreadCount: 3 })));
+    await expect(api.notifications.unreadCount()).resolves.toBe(3);
+    expect(firstCall()).toMatchObject({ method: "GET", url: "/api/notifications/unread-count" });
+  });
+
+  it("既読は POST /api/notifications/read。100件ずつに分けて送り、最後の未読の数を返す", async () => {
+    let left = 2;
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json({ unreadCount: --left })));
+    const ids = Array.from({ length: 150 }, (_, i) => String(i + 1));
+    await expect(api.notifications.markRead(ids)).resolves.toBe(0);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(firstCall()).toEqual({ method: "POST", url: "/api/notifications/read", body: { ids: ids.slice(0, 100) } });
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({ ids: ids.slice(100) });
+  });
+});
+
+describe("段階6より後の呼び出し", () => {
+  // AP-20(段階2、段階4、段階5、段階6で書き換え)
   it.each([
-    ["通知", () => api.notifications.list()],
     ["カレンダー", () => api.calendar("2027-01-01", "2027-02-01", "all")],
+    ["質問", () => api.questions.list("1")],
   ])("%s は、まだ作っていない扱いのまま。fetch を呼ばない", async (_label, call) => {
     const error = await call().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
