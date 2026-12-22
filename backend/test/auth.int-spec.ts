@@ -304,6 +304,8 @@ describe("ログインのガード", () => {
       "POST /api/auth/logout",
       "POST /api/auth/refresh",
       "POST /api/auth/register",
+      // リマインダーの窓口は、ログインの代わりに合言葉で守る（段階6。機能定義書 06 4.5）
+      "POST /api/internal/reminders",
     ]);
   });
 });

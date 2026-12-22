@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { ApiError } from "../common/api-error.js";
 import { type EventRow, EventsRepository } from "../events/events.repository.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { type CancelRefusal, RegistrationsRepository } from "./registrations.repository.js";
 
 /** 申し込んだときの返事（機能定義書 04 7章） */
@@ -33,13 +34,16 @@ export class RegistrationsService {
   constructor(
     private readonly registrations: RegistrationsRepository,
     private readonly events: EventsRepository,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async register(userId: bigint, eventId: bigint): Promise<RegisterView> {
     const now = new Date();
     const result = await this.registrations.register(eventId, userId, now);
     if (result.kind === "registered") {
-      // 参加の確定と主催者への通知、確定のメールは段階6で足す（COMMIT のあとに送る。機能定義書 04 4.1）
+      // 参加の確定と主催者への通知、確定のメールは、COMMIT のあとに返事を待たずに送る（機能定義書 04 4.1）。
+      // 送れなくても、申し込みは取り消さない（deliver は投げない）
+      void this.notifications.deliver(result.notifications);
       return {
         registration: {
           id: String(result.registration.id),
@@ -61,7 +65,8 @@ export class RegistrationsService {
     if (!row || (row.status === "DRAFT" && row.organizerId !== userId)) throw NOT_FOUND();
     const result = await this.registrations.cancel(eventId, userId, new Date());
     if (result.kind === "refused") throw CANCEL_ERRORS[result.reason]();
-    // 主催者への通知は段階6で足す（機能定義書 04 4.2）
+    // 主催者への通知は、COMMIT のあとに送る（機能定義書 04 4.2）
+    void this.notifications.deliver(result.notifications);
     return { registeredCount: result.registeredCount, remainingSeats: result.capacity - result.registeredCount };
   }
 

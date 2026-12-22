@@ -1,11 +1,12 @@
 // 画面からサーバーを呼ぶ関数の、本物の形(VITE_API_MODE=real。CR-004)。
-// 段階0で health、段階1でログインとプロフィール、段階2でイベント、段階3で探す、段階4で申し込み、段階5で主催者の画面を本物にした。
-// ほかは、段階6〜8で機能を作るたびに、notYet を request の呼び出しに替える。
+// 段階0で health、段階1でログインとプロフィール、段階2でイベント、段階3で探す、段階4で申し込み、段階5で主催者の画面、
+// 段階6で通知を本物にした。ほかは、段階7・8で機能を作るたびに、notYet を request の呼び出しに替える。
 // ダミー(src/mock)は読み込まない(組み立てた画面にダミーのデータを入れない。AP-15)。
 // 下の import type は型だけで、組み立てた出力には入らない
 import type { Api } from "./mock-api";
 import { toSearchParams } from "../lib/event-query";
 import { request, requestBlob } from "./http";
+import { subscribeRealtime } from "./realtime";
 import {
   ApiError,
   type Category,
@@ -14,6 +15,7 @@ import {
   type EventStats,
   type Me,
   type MyEventsTab,
+  type NotificationItem,
   type Page,
   type Participant,
   type UserProfile,
@@ -44,6 +46,9 @@ const toPage = (page: Page<ServerEvent>): Page<EventItem> => ({
   items: page.items.map(toEventItem),
   nextCursor: page.nextCursor,
 });
+
+/** 既読にするとき、1回に送れる数(機能定義書 06 7章) */
+const MAX_READ_IDS = 100;
 
 /** 続きの印を ?cursor=… にする */
 const cursorQuery = (cursor?: string | null) => (cursor ? `?cursor=${encodeURIComponent(cursor)}` : "");
@@ -115,12 +120,21 @@ export const api: Api = {
     csv: (eventId) => requestBlob(`${eventPath(eventId)}/participants.csv`),
     stats: (eventId) => request<EventStats>("GET", `${eventPath(eventId)}/stats`),
   },
+  // 段階6(機能定義書 06 7章)
   notifications: {
-    list: notYet,
-    unreadCount: notYet,
-    markRead: notYet,
-    // リアルタイムの通知(段階6)。それまでは何も届かない
-    subscribe: () => () => {},
+    list: (cursor) => request<Page<NotificationItem>>("GET", `/notifications${cursorQuery(cursor)}`),
+    unreadCount: async () => (await request<{ unreadCount: number }>("GET", "/notifications/unread-count")).unreadCount,
+    // サーバーは1回に100件まで受け取るので、分けて送る。返すのは最後の未読の数
+    markRead: async (ids) => {
+      let unreadCount = 0;
+      for (let i = 0; i === 0 || i < ids.length; i += MAX_READ_IDS) {
+        const chunk = ids.slice(i, i + MAX_READ_IDS);
+        ({ unreadCount } = await request<{ unreadCount: number }>("POST", "/notifications/read", { ids: chunk }));
+      }
+      return unreadCount;
+    },
+    // リアルタイムの通知(Socket.IO の notification:new)
+    subscribe: subscribeRealtime,
   },
   calendar: notYet,
   questions: { list: notYet, ask: notYet, answer: notYet, remove: notYet },

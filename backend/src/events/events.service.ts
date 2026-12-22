@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { ApiError } from "../common/api-error.js";
 import { parseBody } from "../common/validate.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { UsersRepository } from "../users/users.repository.js";
 import { type Availability, computeAvailability } from "./availability.js";
 import { type Cursor, decodeCursor, encodeCursor } from "./cursor.js";
@@ -54,12 +55,16 @@ const LIST_DESCRIPTION_LENGTH = 200;
 
 const NOT_FOUND = () => new ApiError(404, "NOT_FOUND", "見つかりません");
 
+/** 変わったら、申し込み中の人に「変更」を知らせる項目（機能定義書 06 4.4） */
+const NOTIFIED_FIELDS: readonly (keyof EventData)[] = ["startsAt", "endsAt", "format", "venue", "onlineUrl"];
+
 /** イベント（F-10〜F-18）、カテゴリ、タグ、ほかの人が主催するイベントの一覧（F-05。観点表 02 EVS） */
 @Injectable()
 export class EventsService {
   constructor(
     private readonly events: EventsRepository,
     private readonly users: UsersRepository,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async categories(): Promise<CategoryView[]> {
@@ -189,7 +194,11 @@ export class EventsService {
     if (patch.categoryId !== undefined) await this.requireCategory(merged.categoryId);
     if (merged.capacity < row.registeredCount) throw capacityError(row.registeredCount);
 
-    const result = await this.events.update(id, changedFields(row, merged), { startsAtChanged, now });
+    const changed = changedFields(row, merged);
+    // 公開中で、日時・開催形式・会場・URL のどれかが変わったら、申し込み中の人に知らせる。
+    // タイトルや説明、定員、締め切りだけの変更では知らせない（機能定義書 06 4.4）
+    const notifyRegistrants = row.status === "PUBLISHED" && NOTIFIED_FIELDS.some((key) => key in changed);
+    const result = await this.events.update(id, changed, { startsAtChanged, notifyRegistrants, now });
     // 確かめたあとに中止・開始されたときは、条件付きの UPDATE が止める
     if (result === NOT_OPEN) throw notOpenError();
     // 確かめたあとに申し込みが増えたときも、条件付きの UPDATE が止める
@@ -197,7 +206,8 @@ export class EventsService {
       const latest = await this.events.findById(id);
       throw capacityError(latest?.registeredCount ?? row.registeredCount);
     }
-    // 公開中で日時・会場・URL が変わったときの通知とメールは、段階6で足す（機能定義書 02 4.4）
+    // 通知とメールは、COMMIT のあとに返事を待たずに送る（送れなくても、直したことは取り消さない）
+    void this.notifications.deliver(result.notifications);
     return this.get(viewerId, id);
   }
 
@@ -217,10 +227,12 @@ export class EventsService {
   async cancel(viewerId: bigint, id: bigint): Promise<EventView> {
     await this.findOwn(viewerId, id);
     // 状態と開始の日時の条件は、UPDATE の条件で確かめる（読んだあとに始まった場合も断る）
-    if (!(await this.events.cancel(id, new Date()))) {
+    const notifications = await this.events.cancel(id, new Date());
+    if (notifications === null) {
       throw new ApiError(409, "EVENT_NOT_OPEN", "開始の前の、公開中のイベントだけを中止できます");
     }
-    // 申し込み中の人への通知とメールは、段階6で足す（機能定義書 02 4.6）
+    // 申し込み中の人への通知とメールは、COMMIT のあとに返事を待たずに送る（機能定義書 02 4.6）
+    void this.notifications.deliver(notifications);
     return this.get(viewerId, id);
   }
 

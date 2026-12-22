@@ -122,7 +122,7 @@ describe("直す・消す", () => {
     for (const name of ["a", "b", "c"]) await insertRegistration(prisma, id, await insertUser(prisma, name));
     expect(await repo.update(id, { capacity: 2 }, { startsAtChanged: false, now: new Date() })).toBe(CAPACITY_TOO_SMALL);
     expect((await repo.findById(id))?.capacity).toBe(10);
-    expect(await repo.update(id, { capacity: 3 }, { startsAtChanged: false, now: new Date() })).toBe("ok");
+    expect(await repo.update(id, { capacity: 3 }, { startsAtChanged: false, now: new Date() })).toEqual({ kind: "ok", notifications: [] });
     expect((await repo.findById(id))?.capacity).toBe(3);
   });
 
@@ -195,7 +195,7 @@ describe("直す・消す", () => {
     }
     // 下書きは、開始が過ぎていても直せる（EVS-18）
     const draft = await insertEvent(prisma, organizer, { status: "DRAFT", publishedAt: null, startsAt: hoursFromNow(-1) });
-    expect(await repo.update(draft, { title: "直した" }, { startsAtChanged: false, now: new Date() })).toBe("ok");
+    expect(await repo.update(draft, { title: "直した" }, { startsAtChanged: false, now: new Date() })).toEqual({ kind: "ok", notifications: [] });
     expect((await repo.findById(draft))?.title).toBe("直した");
   });
 });

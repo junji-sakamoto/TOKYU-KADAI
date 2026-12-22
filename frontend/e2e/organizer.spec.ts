@@ -1,68 +1,15 @@
 // 段階5：主催者の画面(docs/テスト設計/06_E2E.md E2E-30〜33、受け入れ条件 AC-5-1〜AC-5-5)。
 // 本物のブラウザで、画面からサーバー・データベースまでを通して確かめる。
 // 主催者と参加者は、ログインの違う別の画面(browser.newContext)で動かす。イベントと申し込みは窓口で作る。
-// 窓口は、画面とは別にログインした、テスト専用の入れ物(APIRequestContext)から呼ぶ。画面と同じログインで呼ぶと、
-// ログインを延ばす頼みが画面のものとぶつかり、片方が断られるため(延ばすための鍵は1回しか使えない)。
+// 窓口は、画面とは別にログインした、テスト専用の入れ物から呼ぶ(e2e/support/api.ts)。
 // 終わったイベントは画面から作れないので、終了のタブは窓口のテスト(03 窓口 OGA-02)で確かめる
 import { readFile } from "node:fs/promises";
-import { type APIRequestContext, type Browser, expect, type Page, request, test } from "@playwright/test";
-import { E2E_BASE_URL } from "./support/constants.ts";
-import { jstDate, seriousViolations, uniqueTitle } from "./support/events.ts";
-import { collectErrors, PASSWORD, signedUp } from "./support/helpers.ts";
+import { expect, type Page, test } from "@playwright/test";
+import { account, call, createEvent, disposeApis, newPage } from "./support/api.ts";
+import { seriousViolations, uniqueTitle } from "./support/events.ts";
+import { collectErrors } from "./support/helpers.ts";
 
-/** ログインの違う、もう1つの画面を開く(設定は playwright.config.ts の use と同じにする) */
-async function newPage(browser: Browser): Promise<Page> {
-  const context = await browser.newContext({ baseURL: E2E_BASE_URL, locale: "ja-JP", timezoneId: "Asia/Tokyo" });
-  return context.newPage();
-}
-
-/** テストの終わりに閉じる、窓口を呼ぶための入れ物 */
-const apis: APIRequestContext[] = [];
-test.afterEach(async () => {
-  await Promise.all(apis.splice(0).map((api) => api.dispose()));
-});
-
-/** その人として窓口を呼ぶための入れ物を作り、ログインする */
-async function apiFor(email: string): Promise<APIRequestContext> {
-  const api = await request.newContext({ baseURL: E2E_BASE_URL, extraHTTPHeaders: { Origin: E2E_BASE_URL } });
-  apis.push(api);
-  expect((await api.post("/api/auth/login", { data: { email, password: PASSWORD } })).status()).toBe(200);
-  return api;
-}
-
-/** 窓口を呼ぶ。ログインの期限(E2E では3秒)が切れていてもよいように、先にログインを延ばす */
-async function call(api: APIRequestContext, method: "post" | "delete", path: string, data?: object) {
-  expect((await api.post("/api/auth/refresh")).status()).toBe(204);
-  const response = await api[method](path, { data });
-  expect(response.ok(), `${method} ${path} → ${response.status()}`).toBe(true);
-  return response;
-}
-
-/** 画面で登録し、窓口を呼ぶための入れ物も作る */
-async function account(page: Page, displayName: string) {
-  const { email } = await signedUp(page, { displayName });
-  return { email, api: await apiFor(email) };
-}
-
-/** 窓口でオンラインのイベントを作る。publish: false なら下書き。ID を返す */
-async function createEvent(api: APIRequestContext, title: string, publish = true): Promise<string> {
-  const startsAt = new Date(`${jstDate(3)}T01:00:00.000Z`);
-  const response = await call(api, "post", "/api/events", {
-    title,
-    description: "主催者の画面の確かめのためのイベントです。",
-    categoryId: 1,
-    tags: [],
-    startsAt: startsAt.toISOString(),
-    endsAt: new Date(startsAt.getTime() + 2 * 3_600_000).toISOString(),
-    deadlineAt: null,
-    format: "ONLINE",
-    venue: null,
-    onlineUrl: "https://meet.example.com/organizer-room",
-    capacity: 10,
-    publish,
-  });
-  return String((await response.json()).id);
-}
+test.afterEach(disposeApis);
 
 /** 主催者の画面の、タブ(名前と件数) */
 const tab = (page: Page, label: string, count: number) => page.getByRole("tab", { name: new RegExp(`^${label}\\s*${count}$`) });
@@ -78,10 +25,10 @@ test("主催するイベントが、タブに分かれて件数とともに出�
   await createEvent(api, published);
   await call(api, "post", `/api/events/${await createEvent(api, canceled)}/cancel`);
   // 窓口で作ったので、画面を読み直す
-  await page.reload();
+  await page.goto("/");
 
   // 見出しの「主催」から開く。最初は「公開中」
-  await page.getByRole("link", { name: "主催" }).click();
+  await page.getByRole("link", { name: "主催", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "主催するイベント" })).toBeVisible();
   await expect(tab(page, "公開中", 1)).toHaveAttribute("aria-selected", "true");
   await expect(tab(page, "下書き", 1)).toBeVisible();

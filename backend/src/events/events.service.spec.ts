@@ -2,6 +2,7 @@
 // リポジトリをまねにして、判断だけを確かめる。「今」は vi.setSystemTime で決める
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import { ApiError } from "../common/api-error.js";
+import type { NotificationsService } from "../notifications/notifications.service.js";
 import type { UsersRepository } from "../users/users.repository.js";
 import { CAPACITY_TOO_SMALL, type EventRow, type EventsRepository, HAS_REGISTRATIONS, NOT_OPEN } from "./events.repository.js";
 import { encodeCursor } from "./cursor.js";
@@ -59,6 +60,7 @@ type Repo = { [K in keyof EventsRepository]: Mock<EventsRepository[K]> };
 let repo: Repo;
 let users: { findById: Mock<UsersRepository["findById"]> };
 let service: EventsService;
+let notifications: { deliver: Mock<NotificationsService["deliver"]> };
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -68,9 +70,9 @@ beforeEach(() => {
     categoryExists: vi.fn<EventsRepository["categoryExists"]>().mockResolvedValue(true),
     findById: vi.fn<EventsRepository["findById"]>().mockResolvedValue(row()),
     create: vi.fn<EventsRepository["create"]>().mockResolvedValue(10n),
-    update: vi.fn<EventsRepository["update"]>().mockResolvedValue("ok"),
+    update: vi.fn<EventsRepository["update"]>().mockResolvedValue({ kind: "ok", notifications: [] }),
     publish: vi.fn<EventsRepository["publish"]>().mockResolvedValue(true),
-    cancel: vi.fn<EventsRepository["cancel"]>().mockResolvedValue(true),
+    cancel: vi.fn<EventsRepository["cancel"]>().mockResolvedValue([]),
     delete: vi.fn<EventsRepository["delete"]>().mockResolvedValue("ok"),
     listPublished: vi.fn<EventsRepository["listPublished"]>().mockResolvedValue({ rows: [], next: null }),
     listPublishedByOrganizer: vi.fn<EventsRepository["listPublishedByOrganizer"]>().mockResolvedValue({ rows: [], next: null }),
@@ -91,7 +93,12 @@ beforeEach(() => {
       updatedAt: NOW,
     }),
   };
-  service = new EventsService(repo as unknown as EventsRepository, users as unknown as UsersRepository);
+  notifications = { deliver: vi.fn<NotificationsService["deliver"]>().mockResolvedValue(0) };
+  service = new EventsService(
+    repo as unknown as EventsRepository,
+    users as unknown as UsersRepository,
+    notifications as unknown as NotificationsService,
+  );
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -215,7 +222,8 @@ describe("直す", () => {
     expect(repo.update).toHaveBeenCalledWith(
       10n,
       { startsAt: later, endsAt: hours(50), deadlineAt: later },
-      { startsAtChanged: true, now: expect.any(Date) },
+      // 下書きには申し込みがないので、知らせない
+      { startsAtChanged: true, notifyRegistrants: false, now: expect.any(Date) },
     );
   });
 
@@ -229,12 +237,34 @@ describe("直す", () => {
 
   it("変えた項目だけを保存し、開始を変えたことを知らせる。締め切りが空だったものは開始に合わせる", async () => {
     await service.update(ORGANIZER, 10n, { startsAt: hours(25).toISOString() });
-    expect(repo.update).toHaveBeenCalledWith(10n, { startsAt: hours(25), deadlineAt: hours(25) }, { startsAtChanged: true, now: expect.any(Date) });
+    expect(repo.update).toHaveBeenCalledWith(10n, { startsAt: hours(25), deadlineAt: hours(25) }, { startsAtChanged: true, notifyRegistrants: true, now: expect.any(Date) });
   });
 
   it("タイトルだけなら、開始は変えたことにしない", async () => {
     await service.update(ORGANIZER, 10n, { title: "新しい題" });
-    expect(repo.update).toHaveBeenCalledWith(10n, { title: "新しい題" }, { startsAtChanged: false, now: expect.any(Date) });
+    expect(repo.update).toHaveBeenCalledWith(10n, { title: "新しい題" }, { startsAtChanged: false, notifyRegistrants: false, now: expect.any(Date) });
+  });
+
+  // EVS-19（段階6。機能定義書 06 4.4）
+  it.each<[string, Record<string, unknown>, boolean]>([
+    ["終了の日時", { endsAt: "2027-01-02T03:00:00.000Z" }, true],
+    ["開催形式と会場", { format: "VENUE", venue: "渋谷", onlineUrl: null }, true],
+    ["参加用の URL", { onlineUrl: "https://meet.example.com/new" }, true],
+    ["説明", { description: "新しい説明" }, false],
+    ["定員", { capacity: 50 }, false],
+    ["締め切り", { deadlineAt: "2027-01-01T12:00:00.000Z" }, false],
+    ["同じ URL を送った（変わっていない）", { onlineUrl: "https://meet.example.com/abc" }, false],
+  ])("公開中で %s を変えたら、申し込み中の人に知らせるか：%s", async (_label, patch, expected) => {
+    await service.update(ORGANIZER, 10n, patch);
+    expect(repo.update.mock.calls[0][2]).toMatchObject({ notifyRegistrants: expected });
+  });
+
+  // EVS-19
+  it("直した通知は、COMMIT のあとに送る", async () => {
+    const created = [{ id: 7n, userId: OTHER, eventId: 10n, type: "EVENT_UPDATED" as const }];
+    repo.update.mockResolvedValue({ kind: "ok", notifications: created });
+    await service.update(ORGANIZER, 10n, { endsAt: hours(27).toISOString() });
+    expect(notifications.deliver).toHaveBeenCalledWith(created);
   });
 
   // EVS-10
@@ -302,13 +332,25 @@ describe("公開・中止・削除", () => {
 
   // EVS-13
   it("中止できないとき（リポジトリの条件に合わない）は 409", async () => {
-    repo.cancel.mockResolvedValue(false);
+    repo.cancel.mockResolvedValue(null);
     expect(await failure(service.cancel(ORGANIZER, 10n))).toMatchObject({ status: 409, code: "EVENT_NOT_OPEN" });
   });
 
   it("中止は今の時刻で行う", async () => {
     await service.cancel(ORGANIZER, 10n);
     expect(repo.cancel).toHaveBeenCalledWith(10n, NOW);
+  });
+
+  // EVS-20（段階6）
+  it("中止の通知は、COMMIT のあとに送る。中止できなければ送らない", async () => {
+    const created = [{ id: 8n, userId: OTHER, eventId: 10n, type: "EVENT_CANCELED" as const }];
+    repo.cancel.mockResolvedValue(created);
+    await service.cancel(ORGANIZER, 10n);
+    expect(notifications.deliver).toHaveBeenCalledWith(created);
+    notifications.deliver.mockClear();
+    repo.cancel.mockResolvedValue(null);
+    await service.cancel(ORGANIZER, 10n).catch(() => undefined);
+    expect(notifications.deliver).not.toHaveBeenCalled();
   });
 
   // EVS-14

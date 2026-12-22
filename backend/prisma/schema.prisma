@@ -16,16 +16,18 @@ datasource db {
 
 /// ユーザー（docs/データ設計.md 2.2）。メールアドレスは小文字にそろえてから保存する
 model User {
-  id            BigInt         @id @default(autoincrement())
-  email         String         @unique @db.VarChar(255)
-  passwordHash  String         @map("password_hash") @db.VarChar(100)
-  displayName   String         @map("display_name") @db.VarChar(30)
-  bio           String?        @db.VarChar(200)
-  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
-  refreshTokens RefreshToken[]
-  events        Event[]
-  registrations Registration[]
+  id                 BigInt         @id @default(autoincrement())
+  email              String         @unique @db.VarChar(255)
+  passwordHash       String         @map("password_hash") @db.VarChar(100)
+  displayName        String         @map("display_name") @db.VarChar(30)
+  bio                String?        @db.VarChar(200)
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  refreshTokens      RefreshToken[]
+  events             Event[]
+  registrations      Registration[]
+  notifications      Notification[] @relation("recipient")
+  actedNotifications Notification[] @relation("actor")
 
   @@map("users")
 }
@@ -116,6 +118,7 @@ model Event {
   category        Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   tags            EventTag[]
   registrations   Registration[]
+  notifications   Notification[]
 
   @@index([status, startsAt, id])
   @@index([status, createdAt(sort: Desc), id(sort: Desc)])
@@ -158,4 +161,40 @@ model Registration {
   @@index([userId, status])
   @@index([eventId, status, registeredAt])
   @@map("registrations")
+}
+
+/// 通知の種類（docs/機能一覧.md 3.7）。やり取りの機能（段階8）の種類も、先に入れておく
+enum NotificationType {
+  REGISTRATION_CONFIRMED
+  NEW_REGISTRATION
+  REGISTRATION_CANCELED
+  EVENT_CANCELED
+  EVENT_UPDATED
+  REMINDER
+  QUESTION_POSTED
+  QUESTION_ANSWERED
+  ANNOUNCEMENT
+  INQUIRY_REPLIED
+
+  @@map("notification_type")
+}
+
+/// 通知（docs/データ設計.md 2.9。段階6）。通知の文は持たず、種類とタイトルから画面で組み立てる。
+/// 問い合わせの通知に使う inquiry_id は、問い合わせの表ができる段階8で足す。それまでは event_id を必須にする
+model Notification {
+  id         BigInt           @id @default(autoincrement())
+  userId     BigInt           @map("user_id")
+  eventId    BigInt           @map("event_id")
+  type       NotificationType
+  actorId    BigInt?          @map("actor_id")
+  eventTitle String           @map("event_title") @db.VarChar(100)
+  readAt     DateTime?        @map("read_at") @db.Timestamptz(3)
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  user       User             @relation("recipient", fields: [userId], references: [id], onDelete: Cascade)
+  event      Event            @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  actor      User?            @relation("actor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
+  // 未読の数の部分的な索引（WHERE read_at IS NULL）は、ここでは書けないので、マイグレーションの SQL に手で書いた
+  @@map("notifications")
 }

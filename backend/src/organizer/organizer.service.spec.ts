@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite
 import { ApiError } from "../common/api-error.js";
 import type { EventRow, EventsRepository } from "../events/events.repository.js";
 import { EventsService } from "../events/events.service.js";
+import type { NotificationsService } from "../notifications/notifications.service.js";
 import type { UsersRepository } from "../users/users.repository.js";
 import { BOM } from "./csv.js";
 import type { OrganizerRepository, ParticipantRow } from "./organizer.repository.js";
@@ -66,7 +67,7 @@ beforeEach(() => {
     canceledCount: vi.fn<OrganizerRepository["canceledCount"]>().mockResolvedValue(3),
     dailyCounts: vi.fn<OrganizerRepository["dailyCounts"]>().mockResolvedValue(new Map([["2027-01-02", 4]])),
   };
-  const events = new EventsService({ findById } as unknown as EventsRepository, {} as UsersRepository);
+  const events = new EventsService({ findById } as unknown as EventsRepository, {} as UsersRepository, {} as NotificationsService);
   service = new OrganizerService(events, organizerRepo as unknown as OrganizerRepository);
 });
 afterEach(() => {

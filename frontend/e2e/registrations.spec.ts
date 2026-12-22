@@ -39,10 +39,19 @@ async function organizerWithEvent(browser: Browser, title: string, capacity: num
     },
   });
   expect(response.status()).toBe(201);
+  // 主催者の画面は、使うまで空のページに移しておく(段階6)。開いたままだと、申し込みの通知が届いたときに裏で一覧を読み直し、
+  // ログインの期限(E2E では3秒)が切れていれば延ばす頼みを出す。その途中でテストが画面を移すと、頼みが切れて
+  // 延ばすための鍵(1回しか使えない)だけが使われ、ログインが切れてしまうため
+  await page.goto("about:blank");
   return { page, id: String((await response.json()).id) };
 }
 
-const toast = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
+/**
+ * 操作の結果のお知らせ。文が完全に同じものだけを探す(段階6から、申し込むとリアルタイムの通知
+ * 「🔔 『…』の参加が確定しました」も出るので、その中の一部と見分けるため)
+ */
+const toast = (page: Page, text: string) =>
+  page.getByRole("status").filter({ hasText: new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) });
 const errorToast = (page: Page, text: string) => page.getByRole("alert").filter({ hasText: text });
 
 // E2E-26

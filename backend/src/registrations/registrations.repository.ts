@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { type CreatedNotification, insertNotifications } from "../notifications/notifications.sql.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 
 /** 申し込めた。新しい参加者数と定員 */
@@ -7,6 +8,8 @@ export type Registered = {
   registration: { id: bigint; registeredAt: Date };
   registeredCount: number;
   capacity: number;
+  /** 同じトランザクションで作った通知（COMMIT のあとに送る） */
+  notifications: CreatedNotification[];
 };
 
 /** 申し込めなかった。条件付きの足し算が0件（満席、締め切り、主催者、下書き・中止、ないイベントのどれか） */
@@ -17,7 +20,12 @@ export const ALREADY_REGISTERED = { kind: "alreadyRegistered" } as const;
 export type RegisterResult = Registered | typeof REJECTED | typeof ALREADY_REGISTERED;
 
 /** キャンセルできた。新しい参加者数と定員 */
-export type Canceled = { kind: "canceled"; registeredCount: number; capacity: number };
+export type Canceled = {
+  kind: "canceled";
+  registeredCount: number;
+  capacity: number;
+  notifications: CreatedNotification[];
+};
 
 /** キャンセルできなかった理由 */
 export type CancelRefusal = "notFound" | "eventCanceled" | "started" | "notRegistered";
@@ -47,7 +55,9 @@ export class RegistrationsRepository {
     try {
       return await this.prisma.$transaction(async (tx) => {
         // ① 条件をすべて満たすときだけ、参加者数を1足す
-        const updated = await tx.$queryRaw<{ registered_count: number; capacity: number }[]>`
+        const updated = await tx.$queryRaw<
+          { registered_count: number; capacity: number; title: string; organizer_id: bigint }[]
+        >`
           UPDATE events
           SET registered_count = registered_count + 1, updated_at = ${now}
           WHERE id = ${eventId}
@@ -55,7 +65,7 @@ export class RegistrationsRepository {
             AND registered_count < capacity
             AND deadline_at > ${now}
             AND organizer_id <> ${userId}
-          RETURNING registered_count, capacity`;
+          RETURNING registered_count, capacity, title, organizer_id`;
         if (updated.length === 0) return REJECTED;
 
         // ② 申し込みの行を作る。キャンセル済みの行があれば、申し込み中に戻す（行は増やさない）
@@ -69,12 +79,18 @@ export class RegistrationsRepository {
         // 0件なら、すでに申し込み中。投げてトランザクションを取り消し、① の足し算も戻す
         if (inserted.length === 0) throw new Rollback(ALREADY_REGISTERED);
 
-        // ③ 通知の行を作るのは段階6（機能定義書 04 4.1）
+        // ③ 通知の行を作る。本人に「参加の確定」、主催者に「新しい申し込み」（機能定義書 04 4.1、06 4.4）
+        const { title, organizer_id: organizerId } = updated[0];
+        const notifications = await insertNotifications(tx, [
+          { userId, eventId, type: "REGISTRATION_CONFIRMED", eventTitle: title },
+          { userId: organizerId, eventId, type: "NEW_REGISTRATION", eventTitle: title, actorId: userId },
+        ]);
         return {
           kind: "registered",
           registration: { id: inserted[0].id, registeredAt: inserted[0].registered_at },
           registeredCount: updated[0].registered_count,
           capacity: updated[0].capacity,
+          notifications,
         } satisfies Registered;
       });
     } catch (error) {
@@ -87,8 +103,8 @@ export class RegistrationsRepository {
   async cancel(eventId: bigint, userId: bigint, now: Date): Promise<CancelResult> {
     return this.prisma.$transaction(async (tx) => {
       // ① イベントの行に鍵をかける（申し込みと同じ順番にする）
-      const events = await tx.$queryRaw<{ status: string; starts_at: Date }[]>`
-        SELECT status, starts_at FROM events WHERE id = ${eventId} FOR UPDATE`;
+      const events = await tx.$queryRaw<{ status: string; starts_at: Date; title: string; organizer_id: bigint }[]>`
+        SELECT status, starts_at, title, organizer_id FROM events WHERE id = ${eventId} FOR UPDATE`;
       if (events.length === 0) return refused("notFound");
       // 中止のあとは、参加者数を残すためキャンセルできない。始まったあともできない（機能定義書 04 4.2）
       if (events[0].status === "CANCELED") return refused("eventCanceled");
@@ -107,7 +123,22 @@ export class RegistrationsRepository {
         UPDATE events SET registered_count = registered_count - 1, updated_at = ${now}
         WHERE id = ${eventId}
         RETURNING registered_count, capacity`;
-      return { kind: "canceled", registeredCount: updated[0].registered_count, capacity: updated[0].capacity };
+      // ④ 主催者に「キャンセル」の通知を作る（メールは送らない。機能定義書 04 4.2）
+      const notifications = await insertNotifications(tx, [
+        {
+          userId: events[0].organizer_id,
+          eventId,
+          type: "REGISTRATION_CANCELED",
+          eventTitle: events[0].title,
+          actorId: userId,
+        },
+      ]);
+      return {
+        kind: "canceled",
+        registeredCount: updated[0].registered_count,
+        capacity: updated[0].capacity,
+        notifications,
+      };
     });
   }
 }

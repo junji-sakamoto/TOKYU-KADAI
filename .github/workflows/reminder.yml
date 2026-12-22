@@ -1,0 +1,40 @@
+# リマインダーの定時実行：15分ごとに、公開先のサーバーのリマインダーの窓口を呼ぶ（docs/機能定義書/06_通知.md 4.5）。
+# 仕組みと設定のしかたは docs/自動チェック.md
+# - ふだん Render は止めているので、リポジトリの変数 REMINDER_ENABLED が true のときだけ動かす（デモのときだけ true にする）
+# - 公開した URL と合言葉は秘密の値なので、ここには書かず、GitHub の Secrets（REMINDER_URL、REMINDER_SECRET）に置く
+name: Reminder
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  # 手で動かす（Actions の画面の「Run workflow」）
+  workflow_dispatch:
+
+permissions: {}
+
+# 前の回が終わる前に次の回が来ても、重ねて動かさない（窓口は二度送らない作りだが、無駄な呼び出しを避ける）
+concurrency:
+  group: reminder
+  cancel-in-progress: false
+
+jobs:
+  remind:
+    if: vars.REMINDER_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: リマインダーの窓口を呼ぶ
+        env:
+          REMINDER_URL: ${{ secrets.REMINDER_URL }}
+          REMINDER_SECRET: ${{ secrets.REMINDER_SECRET }}
+        # Render の無料プランは止まっていることがあり、起きるまで約1分かかるので、120秒まで待つ。
+        # 合言葉はログに出さない（GitHub が Secrets の値を *** に置き換える）
+        run: |
+          if [ -z "$REMINDER_URL" ] || [ -z "$REMINDER_SECRET" ]; then
+            echo "::error::Secrets の REMINDER_URL と REMINDER_SECRET を設定してください"
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error --max-time 120 \
+            -X POST "${REMINDER_URL%/}/api/internal/reminders" \
+            -H "Authorization: Bearer ${REMINDER_SECRET}"
+          echo

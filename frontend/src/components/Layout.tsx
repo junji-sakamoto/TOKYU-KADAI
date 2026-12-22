@@ -20,18 +20,22 @@ const NAV = [
 function Bell() {
   const unread = useQuery({ queryKey: UNREAD_KEY, queryFn: api.notifications.unreadCount });
   const n = unread.data ?? 0;
+  const shown = n > 99 ? "99+" : String(n);
+  // 読み上げの名前は、見えない文字(sr-only)と見えている数を合わせた「通知（未読 3 件）」。
+  // aria-label で名前を付けると、見えている数(3、99+)が名前と別物になり、音声で操作する人が押せない
+  // (見やすさの点検 label-content-name-mismatch。段階6で直した)
   return (
     <Tooltip text={HINT.bell} side="bottom" align="end">
-      <Link
-        to="/notifications"
-        aria-label={n > 0 ? `通知（未読 ${n}件）` : "通知"}
-        className="relative rounded-full p-2 text-xl hover:bg-slate-100"
-      >
+      <Link to="/notifications" className="relative rounded-full p-2 text-xl hover:bg-slate-100">
         <span aria-hidden="true">🔔</span>
+        <span className="sr-only">{n > 0 ? "通知（未読 " : "通知"}</span>
         {n > 0 && (
-          <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 min-w-5 rounded-full bg-red-600 px-1 text-center text-xs font-bold text-white">
-            {n > 99 ? "99+" : n}
-          </span>
+          <>
+            <span className="absolute -top-0.5 -right-0.5 min-w-5 rounded-full bg-red-600 px-1 text-center text-xs font-bold text-white">
+              {shown}
+            </span>
+            <span className="sr-only"> 件）</span>
+          </>
         )}
       </Link>
     </Tooltip>
@@ -115,7 +119,10 @@ function OperatorMenuItem({ onClick }: { onClick: () => void }) {
   );
 }
 
-/** リアルタイムの通知を受け取り、ベルの数とお知らせを変える(機能定義書 06 4.1) */
+/**
+ * リアルタイムの通知を受け取り、ベルの数とお知らせを変える(機能定義書 06 4.1)。
+ * つなぎ直したら、切れていたあいだの通知を取りこぼさないよう、未読の数と通知の一覧を読み直す
+ */
 function useRealtimeNotifications() {
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -127,6 +134,9 @@ function useRealtimeNotifications() {
         void queryClient.invalidateQueries({ queryKey: ["events"] });
         void queryClient.invalidateQueries({ queryKey: ["organizer"] });
         toast(`🔔 ${notificationText(n)}`);
+      }, () => {
+        void queryClient.invalidateQueries({ queryKey: UNREAD_KEY });
+        void queryClient.invalidateQueries({ queryKey: ["notifications", "list"] });
       }),
     [queryClient, toast],
   );
