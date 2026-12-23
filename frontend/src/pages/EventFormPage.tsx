@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useRef, useState } from "react";
 import { Controller, type Resolver, useForm, useWatch } from "react-hook-form";
-import { useBlocker, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { api } from "../api";
 import { useCategories, useEvent } from "../api/queries";
 import { ApiError, errorMessage, type EventInput, type EventItem } from "../api/types";
@@ -10,6 +10,7 @@ import { BackLink } from "../components/BackLink";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DateTimeInput } from "../components/DateTimeInput";
 import { FormField } from "../components/FormField";
+import { useLeaveGuard } from "../components/LeaveGuard";
 import { QueryPending } from "../components/QueryPending";
 import { useToast } from "../components/toast-context";
 import { isoToJstLocal, jstLocalToIso, toIsoUtc, toJst } from "../lib/datetime";
@@ -61,8 +62,6 @@ function EventForm({ event }: { event?: EventItem }) {
   const categories = useCategories();
   const publishRef = useRef(false);
   const [pendingSave, setPendingSave] = useState<EventInput | null>(null);
-  // 保存したあとの移動は止めない。state は移動のときにまだ変わっていないので、ref で持つ
-  const savedRef = useRef(false);
 
   // チェックのたびに「今」を取り直す。公開のボタンを押したかは ref で読む
   const resolver = useCallback<Resolver<EventFormValues>>(
@@ -84,7 +83,7 @@ function EventForm({ event }: { event?: EventItem }) {
   const tags = useWatch({ control: form.control, name: "tags" });
 
   // 書きかけのまま画面を離れようとしたら確かめる(画面設計 4章)
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => isDirty && !savedRef.current && currentLocation.pathname !== nextLocation.pathname);
+  const guard = useLeaveGuard(isDirty);
 
   const save = async (input: EventInput, publish: boolean) => {
     try {
@@ -93,7 +92,8 @@ function EventForm({ event }: { event?: EventItem }) {
         result = await api.events.update(event.id, input);
         if (publish) result = await api.events.publish(event.id);
       } else result = await api.events.create(input, publish);
-      savedRef.current = true;
+      // 保存したあとの移動は止めない
+      guard.done();
       toast(event ? (publish ? "公開しました" : "保存しました") : publish ? "公開しました" : "下書きで保存しました");
       await queryClient.invalidateQueries({ queryKey: ["events"] });
       void queryClient.invalidateQueries({ queryKey: ["organizer"] });
@@ -281,11 +281,7 @@ function EventForm({ event }: { event?: EventItem }) {
           参加者（{event.registeredCount}人）に変更を知らせます。保存しますか？
         </ConfirmDialog>
       )}
-      {blocker.state === "blocked" && (
-        <ConfirmDialog title="書きかけの確認" confirmLabel="移る" onClose={() => blocker.reset()} onConfirm={() => blocker.proceed()}>
-          入力した内容は保存されません。移りますか？
-        </ConfirmDialog>
-      )}
+      {guard.dialog}
     </main>
   );
 }

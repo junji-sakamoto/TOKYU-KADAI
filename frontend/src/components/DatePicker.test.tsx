@@ -167,6 +167,32 @@ describe("DatePicker", () => {
     expect(onChange).toHaveBeenLastCalledWith("2027-01-15");
   });
 
+  // UI-45(CR-009)
+  it("数字だけで打った日付は、打っている間はそのまま、欄を離れると 2027/03/01 の形に書き直す", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn<(v: string) => void>();
+    render(<Sample onChange={onChange} />);
+    await user.click(field());
+    await user.keyboard("202731");
+    expect(field()).toHaveValue("202731"); // 打っている途中は書き換えない
+    expect(onChange).toHaveBeenLastCalledWith("2027-03-01");
+    await user.click(screen.getByText("外"));
+    expect(field()).toHaveValue("2027/03/01");
+
+    // 8けたも同じ。7けたは読まず、文字もそのまま残す
+    await user.clear(field());
+    await user.keyboard("20271231");
+    await user.click(screen.getByText("外"));
+    expect(field()).toHaveValue("2027/12/31");
+    expect(onChange).toHaveBeenLastCalledWith("2027-12-31");
+
+    await user.clear(field());
+    await user.keyboard("2027111");
+    await user.click(screen.getByText("外"));
+    expect(field()).toHaveValue("2027111");
+    expect(onChange).toHaveBeenLastCalledWith("");
+  });
+
   it("Tab でカレンダーの外へ移ると閉じる。カレンダーの中の何もないところを押しても閉じない", async () => {
     const user = userEvent.setup();
     render(
