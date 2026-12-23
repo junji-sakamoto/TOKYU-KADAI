@@ -4,6 +4,7 @@ import { type DynamicModule, Module } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 import { ServeStaticModule } from "@nestjs/serve-static";
 import { AuthModule } from "./auth/auth.module.js";
+import { CalendarModule } from "./calendar/calendar.module.js";
 import { ApiErrorFilter } from "./common/api-error.filter.js";
 import { EnvModule } from "./common/env.module.js";
 import type { Env } from "./common/env.js";
@@ -55,6 +56,7 @@ export class AppModule {
         RegistrationsModule,
         OrganizerModule,
         NotificationsModule,
+        CalendarModule,
         ...frontendModule(options.frontendDir),
       ],
       controllers: [HealthController],

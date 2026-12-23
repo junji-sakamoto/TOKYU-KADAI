@@ -263,11 +263,25 @@ describe("通知の呼び出し(段階6)", () => {
   });
 });
 
-describe("段階6より後の呼び出し", () => {
-  // AP-20(段階2、段階4、段階5、段階6で書き換え)
+describe("カレンダーの呼び出し(段階7)", () => {
+  // AP-31
+  it("GET /api/calendar に、期間と表示するイベントを付ける", async () => {
+    const result = { items: [], truncated: true };
+    fetchMock.mockResolvedValue(Response.json(result));
+    await expect(api.calendar("2026-12-27T15:00:00.000Z", "2027-02-07T15:00:00.000Z", "mine")).resolves.toEqual(result);
+    expect(firstCall()).toEqual({
+      method: "GET",
+      url: "/api/calendar?from=2026-12-27T15%3A00%3A00.000Z&to=2027-02-07T15%3A00%3A00.000Z&scope=mine",
+      body: undefined,
+    });
+  });
+});
+
+describe("段階7より後の呼び出し", () => {
+  // AP-20(段階2、段階4、段階5、段階6、段階7で書き換え)
   it.each([
-    ["カレンダー", () => api.calendar("2027-01-01", "2027-02-01", "all")],
     ["質問", () => api.questions.list("1")],
+    ["問い合わせ", () => api.inquiries.mine()],
   ])("%s は、まだ作っていない扱いのまま。fetch を呼ばない", async (_label, call) => {
     const error = await call().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
