@@ -9,6 +9,7 @@ import { request, requestBlob } from "./http";
 import { subscribeRealtime } from "./realtime";
 import {
   ApiError,
+  type CalendarItem,
   type Category,
   type EventInput,
   type EventItem,
@@ -136,7 +137,12 @@ export const api: Api = {
     // リアルタイムの通知(Socket.IO の notification:new)
     subscribe: subscribeRealtime,
   },
-  calendar: notYet,
+  // 段階7(機能定義書 07 7章)
+  calendar: (from, to, scope) =>
+    request<{ items: CalendarItem[]; truncated: boolean }>(
+      "GET",
+      `/calendar?${new URLSearchParams({ from, to, scope }).toString()}`,
+    ),
   questions: { list: notYet, ask: notYet, answer: notYet, remove: notYet },
   announcements: { list: notYet, recipientCount: notYet, send: notYet },
   inquiries: { mine: notYet, create: notYet, get: notYet, reply: notYet },
