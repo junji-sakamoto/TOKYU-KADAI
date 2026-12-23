@@ -180,7 +180,13 @@ export function DatePicker({
               setFocused(key);
             }
           }}
-          onBlur={onBlur}
+          onBlur={() => {
+            // 欄を離れたら、"202731" のように打った日付も "2027/03/01" の形に書き直す(CR-009)。
+            // 打っている途中は書き換えない
+            const key = parseDateText(text);
+            if (key) setText(toText(key));
+            onBlur?.();
+          }}
           className="input pr-10"
         />
         <button

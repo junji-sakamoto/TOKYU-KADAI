@@ -13,7 +13,17 @@ export function useLeaveGuard(dirty: boolean) {
   );
   const dialog =
     blocker.state === "blocked" ? (
-      <ConfirmDialog title="書きかけの確認" confirmLabel="移る" onClose={() => blocker.reset()} onConfirm={() => blocker.proceed()}>
+      <ConfirmDialog
+        title="書きかけの確認"
+        confirmLabel="移る"
+        onClose={() => blocker.reset()}
+        onConfirm={() => {
+          // 「移る」を選んだら、もう止めない。ひとつ前へ戻る移動(← 戻る、ブラウザの戻る)は、
+          // 進めている途中で枠を閉じる reset() が呼ばれ、もう一度止められて「送信中…」のまま残っていた
+          doneRef.current = true;
+          blocker.proceed();
+        }}
+      >
         入力した内容は保存されません。移りますか？
       </ConfirmDialog>
     ) : null;

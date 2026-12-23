@@ -1,14 +1,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { useBlocker, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { api } from "../api";
 import { errorMessage } from "../api/types";
 import { ME_KEY, useMe } from "../auth/use-me";
 import { BackLink } from "../components/BackLink";
-import { ConfirmDialog } from "../components/ConfirmDialog";
 import { FormField } from "../components/FormField";
+import { useLeaveGuard } from "../components/LeaveGuard";
 import { useToast } from "../components/toast-context";
 import { profileSchema, type ProfileValues } from "../schemas/auth";
 import { countChars } from "../schemas/text";
@@ -24,9 +23,8 @@ export function ProfileEditPage() {
     defaultValues: { displayName: me.displayName, bio: me.bio ?? "" },
   });
   const { errors, isSubmitting, isDirty } = form.formState;
-  // 保存したあとの移動は止めない。state は移動のときにまだ変わっていないので、ref で持つ
-  const savedRef = useRef(false);
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => isDirty && !savedRef.current && currentLocation.pathname !== nextLocation.pathname);
+  // 書きかけのまま画面を離れようとしたら確かめる(画面設計 4章)
+  const guard = useLeaveGuard(isDirty);
   const bio = useWatch({ control: form.control, name: "bio" });
 
   const save = async (v: ProfileValues) => {
@@ -36,7 +34,8 @@ export function ProfileEditPage() {
       await queryClient.invalidateQueries({ queryKey: ["users"] });
       void queryClient.invalidateQueries({ queryKey: ["events"] });
       toast("保存しました");
-      savedRef.current = true;
+      // 保存したあとの移動は止めない
+      guard.done();
       navigate(`/users/${me.id}`, { replace: true });
     } catch (e) {
       toast(errorMessage(e), "error");
@@ -64,11 +63,7 @@ export function ProfileEditPage() {
           </button>
         </div>
       </form>
-      {blocker.state === "blocked" && (
-        <ConfirmDialog title="書きかけの確認" confirmLabel="移る" onClose={() => blocker.reset()} onConfirm={() => blocker.proceed()}>
-          入力した内容は保存されません。移りますか？
-        </ConfirmDialog>
-      )}
+      {guard.dialog}
     </main>
   );
 }
