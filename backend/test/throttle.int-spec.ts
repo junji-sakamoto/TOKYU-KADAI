@@ -59,6 +59,11 @@ describe("回数の制限", () => {
     expect(register.status).toBe(400);
   });
 
+  // RL-05（合言葉で守るので、回数は数えない。機能定義書 06 4.5）
+  it("リマインダーの窓口は制限しない", async () => {
+    for (let i = 0; i < 20; i++) expect((await request(t.server).post("/api/internal/reminders")).status).toBe(401);
+  });
+
   // RL-04
   it("ほかの窓口は制限しない", async () => {
     for (let i = 0; i < 20; i++) expect((await request(t.server).get("/api/health")).status).toBe(200);
