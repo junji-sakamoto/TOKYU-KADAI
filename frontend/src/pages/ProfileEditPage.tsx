@@ -9,6 +9,7 @@ import { BackLink } from "../components/BackLink";
 import { FormField } from "../components/FormField";
 import { useLeaveGuard } from "../components/LeaveGuard";
 import { useToast } from "../components/toast-context";
+import { useGoBack } from "../lib/use-go-back";
 import { profileSchema, type ProfileValues } from "../schemas/auth";
 import { countChars } from "../schemas/text";
 
@@ -16,6 +17,7 @@ import { countChars } from "../schemas/text";
 export function ProfileEditPage() {
   const me = useMe().data!;
   const navigate = useNavigate();
+  const goBack = useGoBack();
   const queryClient = useQueryClient();
   const toast = useToast();
   const form = useForm<ProfileValues>({
@@ -55,7 +57,7 @@ export function ProfileEditPage() {
           {(p) => <textarea {...p} {...form.register("bio")} rows={4} className="input" />}
         </FormField>
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={() => navigate(-1)} className="btn-secondary">
+          <button type="button" onClick={goBack} className="btn-secondary">
             キャンセル
           </button>
           <button type="submit" disabled={isSubmitting} className="btn-primary">
