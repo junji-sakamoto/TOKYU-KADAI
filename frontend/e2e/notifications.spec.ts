@@ -63,15 +63,22 @@ test("主催者がイベントを中止すると、開いたままの参加者�
 // E2E-36(AC-6-6)
 // context.setOffline も開発者ツールの Offline も、すでにつながっている WebSocket を切らない(切れていたあいだの通知が
 // そのまま届いてしまい、つなぎ直しを確かめられない)。そこで Socket.IO の通信(WebSocket と HTTP の両方)を
-// テストの側で受け持ち、切っているあいだは新しい接続も断る
+// テストの側で受け持ち、切っているあいだは新しい接続も断る。
+// Socket.IO は、まず HTTP でつなぎ、すぐに WebSocket へ切り替える。切り替えの途中で WebSocket だけを切ると、
+// 返事を待っている HTTP のほうに通知が届いてしまうので、切り替えが終わる(画面が "5" を送る)のを待ってから切る
 test("通信が切れていたあいだの通知も、つなぎ直したあとにベルと一覧に出る", async ({ page, browser }) => {
   let cut = false;
+  let upgraded = false;
   const sockets: WebSocketRoute[] = [];
   const SOCKET_IO = /\/socket\.io\//;
   await page.route(SOCKET_IO, (route) => (cut ? route.abort() : route.continue()));
   await page.routeWebSocket(SOCKET_IO, (ws) => {
     if (cut) return void ws.close();
-    ws.connectToServer();
+    const server = ws.connectToServer();
+    ws.onMessage((message) => {
+      if (message === "5") upgraded = true;
+      server.send(message);
+    });
     sockets.push(ws);
   });
 
@@ -80,7 +87,7 @@ test("通信が切れていたあいだの通知も、つなぎ直したあと�
   const id = await createEvent(organizer.api, title);
   await page.goto("/");
   await expect(bell(page, 0)).toBeVisible();
-  await expect.poll(() => sockets.length).toBeGreaterThan(0);
+  await expect.poll(() => upgraded).toBe(true);
 
   // 通信を切り、そのあいだに申し込みがある
   cut = true;
