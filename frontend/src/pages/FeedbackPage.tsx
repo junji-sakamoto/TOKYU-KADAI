@@ -12,6 +12,7 @@ import { FormField } from "../components/FormField";
 import { useLeaveGuard } from "../components/LeaveGuard";
 import { QueryPending } from "../components/QueryPending";
 import { useToast } from "../components/toast-context";
+import { useGoBack } from "../lib/use-go-back";
 import { formatRange } from "../lib/datetime";
 import { feedbackSchema, type FeedbackValues } from "../schemas/communication";
 import { countChars } from "../schemas/text";
@@ -22,6 +23,7 @@ export function FeedbackPage() {
   const { id = "" } = useParams();
   const event = useEvent(id);
   const navigate = useNavigate();
+  const goBack = useGoBack();
   const queryClient = useQueryClient();
   const toast = useToast();
   const form = useForm<FeedbackValues>({ resolver: zodResolver(feedbackSchema), defaultValues: { rating: "", comment: "" } });
@@ -73,7 +75,7 @@ export function FeedbackPage() {
           </FormField>
           <p className="text-xs text-slate-600">感想は主催者に名前なしで届きます。少ない人数のときは、内容から誰かわかることがあります。</p>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => navigate(-1)} className="btn-secondary">
+            <button type="button" onClick={goBack} className="btn-secondary">
               キャンセル
             </button>
             <button type="submit" className="btn-primary">

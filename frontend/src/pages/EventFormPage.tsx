@@ -13,6 +13,7 @@ import { FormField } from "../components/FormField";
 import { useLeaveGuard } from "../components/LeaveGuard";
 import { QueryPending } from "../components/QueryPending";
 import { useToast } from "../components/toast-context";
+import { useGoBack } from "../lib/use-go-back";
 import { isoToJstLocal, jstLocalToIso, toIsoUtc, toJst } from "../lib/datetime";
 import { eventFormSchema, normalizeTag, tagError, toEventInput, type EventFormValues } from "../schemas/event";
 import { countChars } from "../schemas/text";
@@ -57,6 +58,7 @@ function toFormValues(e?: EventItem): EventFormValues {
 function EventForm({ event }: { event?: EventItem }) {
   const editing = Boolean(event);
   const navigate = useNavigate();
+  const goBack = useGoBack();
   const queryClient = useQueryClient();
   const toast = useToast();
   const categories = useCategories();
@@ -246,7 +248,7 @@ function EventForm({ event }: { event?: EventItem }) {
         <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-5">
           {editing ? (
             <>
-              <button type="button" onClick={() => navigate(-1)} className="btn-secondary">
+              <button type="button" onClick={goBack} className="btn-secondary">
                 キャンセル
               </button>
               {event?.status === "DRAFT" && (

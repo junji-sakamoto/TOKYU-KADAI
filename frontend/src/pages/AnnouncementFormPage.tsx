@@ -12,6 +12,7 @@ import { FormField } from "../components/FormField";
 import { useLeaveGuard } from "../components/LeaveGuard";
 import { QueryPending } from "../components/QueryPending";
 import { useToast } from "../components/toast-context";
+import { useGoBack } from "../lib/use-go-back";
 import { announcementSchema, type AnnouncementValues } from "../schemas/communication";
 import { countChars } from "../schemas/text";
 import { NotFoundPage } from "./NotFoundPage";
@@ -22,6 +23,7 @@ export function AnnouncementFormPage() {
   const event = useEvent(id);
   const count = useQuery({ queryKey: ["organizer", "recipients", id], queryFn: () => api.announcements.recipientCount(id) });
   const navigate = useNavigate();
+  const goBack = useGoBack();
   const queryClient = useQueryClient();
   const toast = useToast();
   const form = useForm<AnnouncementValues>({ resolver: zodResolver(announcementSchema), defaultValues: { title: "", body: "" } });
@@ -51,7 +53,7 @@ export function AnnouncementFormPage() {
           {(p) => <textarea {...p} {...form.register("body")} rows={8} className="input" />}
         </FormField>
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={() => navigate(-1)} className="btn-secondary">
+          <button type="button" onClick={goBack} className="btn-secondary">
             キャンセル
           </button>
           <button type="submit" disabled={!e.canAnnounce || count.data === 0} className="btn-primary">
