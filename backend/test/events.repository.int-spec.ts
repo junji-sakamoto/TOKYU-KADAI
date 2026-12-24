@@ -200,6 +200,43 @@ describe("直す・消す", () => {
   });
 });
 
+describe("中止・公開・削除の条件", () => {
+  // EVR-16（機能定義書 02 4.6）
+  it("中止は、公開中で始まる前だけ。下書き、中止済み、開始ちょうどは何も変えない", async () => {
+    const now = new Date();
+    const draft = await insertEvent(prisma, organizer, { status: "DRAFT", publishedAt: null });
+    const canceled = await insertEvent(prisma, organizer, { status: "CANCELED", canceledAt: hoursFromNow(-1) });
+    const starting = await insertEvent(prisma, organizer, { startsAt: now });
+    for (const id of [draft, canceled, starting]) {
+      const before = await repo.findById(id);
+      expect(await repo.cancel(id, now)).toBeNull();
+      expect(await repo.findById(id)).toEqual(before);
+    }
+    const soon = await insertEvent(prisma, organizer, { startsAt: new Date(now.getTime() + 1) });
+    expect(await repo.cancel(soon, now)).toEqual([]);
+    expect(await repo.findById(soon)).toMatchObject({ status: "CANCELED", canceledAt: now });
+  });
+
+  // EVR-17（機能定義書 02 4.5）
+  it("同時に2回公開しても、公開するのは1回だけ", async () => {
+    const id = await insertEvent(prisma, organizer, { status: "DRAFT", publishedAt: null });
+    const results = await Promise.all([repo.publish(id, new Date()), repo.publish(id, new Date())]);
+    expect(results.sort()).toEqual([false, true]);
+  });
+
+  // EVR-18（機能定義書 02 4.7）
+  it("イベントを消すと、その通知も消える。ほかのイベントの通知は残る", async () => {
+    const user = await insertUser(prisma, "参加者");
+    const removed = await insertEvent(prisma, organizer);
+    const kept = await insertEvent(prisma, organizer);
+    for (const eventId of [removed, kept]) {
+      await prisma.notification.create({ data: { userId: user, eventId, type: "EVENT_UPDATED", eventTitle: "題" } });
+    }
+    expect(await repo.delete(removed)).toBe("ok");
+    expect((await prisma.notification.findMany()).map((n) => n.eventId)).toEqual([kept]);
+  });
+});
+
 describe("一覧", () => {
   // EVR-09
   it("公開中を開始の早い順に20件ずつ。開始が同じものは ID の順で、同じものが2回出ない", async () => {

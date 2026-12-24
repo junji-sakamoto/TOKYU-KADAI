@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { io, type Socket } from "socket.io-client";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { NotificationsGateway } from "../src/notifications/notifications.gateway.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
 import { cookieHeader } from "./support/cookies.js";
 import { truncateAll } from "./support/database.js";
@@ -325,8 +326,8 @@ describe("リマインダーの窓口", () => {
 });
 
 describe("リアルタイムの通知", () => {
-  function connect(cookie?: string): Socket {
-    const socket = io(baseUrl, {
+  function connect(cookie?: string, url = baseUrl): Socket {
+    const socket = io(url, {
       transports: ["websocket"],
       reconnection: false,
       extraHeaders: cookie ? { Cookie: cookie } : {},
@@ -362,6 +363,32 @@ describe("リアルタイムの通知", () => {
     expect(payload.notification).toMatchObject({ type: "NEW_REGISTRATION", event: { id }, read: false });
     expect(payload.unreadCount).toBe(1);
     expect(otherReceived).toEqual([]);
+  });
+
+  // NA-17（機能定義書 06 4.1「トークンの期限」）
+  it("つないだあとに期限が切れても届き続け、つなぎ直すときは断る", async () => {
+    const short = await createTestApp({ env: { ACCESS_TOKEN_TTL_SECONDS: 2 } });
+    try {
+      await short.app.listen(0, "127.0.0.1");
+      const url = `http://127.0.0.1:${String((short.app.getHttpServer().address() as AddressInfo).port)}`;
+      const response = await request(short.server)
+        .post("/api/auth/register")
+        .set("Origin", TEST_ORIGIN)
+        .send({ inviteCode: TEST_INVITE_CODE, email: "short@example.com", displayName: "太郎", password: "abc12345" });
+      const cookie = cookieHeader(response);
+      const socket = connect(cookie, url);
+      await connected(socket);
+      const received = new Promise((resolve) => socket.once("notification:new", resolve));
+
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      expect((await request(short.server).get("/api/auth/me").set("Cookie", cookie)).body.error.code).toBe("TOKEN_EXPIRED");
+      short.app.get(NotificationsGateway).emitTo(BigInt(response.body.id as string), { unreadCount: 1 });
+      await expect(received).resolves.toEqual({ unreadCount: 1 });
+      await expect(connected(connect(cookie, url))).rejects.toThrow("TOKEN_EXPIRED");
+      socket.disconnect();
+    } finally {
+      await short.app.close();
+    }
   });
 
   // NA-16 権限：ログインしていなければつなげない

@@ -196,6 +196,33 @@ describe("主催者だけの操作", () => {
     expect((await get(organizer, `/api/events/${id}`)).body).toMatchObject({ title: "React 入門ハンズオン", status: "PUBLISHED" });
   });
 
+  // EA-18（あることを知らせない。機能定義書 01 7.1）
+  it("ほかの人の下書きは、直す・公開・中止・削除のどれも 404 で、変わらない", async () => {
+    const id = await createEvent(organizer, { publish: false });
+    for (const [method, path, body] of [
+      ["patch", `/api/events/${id}`, { title: "乗っ取り" }],
+      ["post", `/api/events/${id}/publish`, undefined],
+      ["post", `/api/events/${id}/cancel`, undefined],
+      ["delete", `/api/events/${id}`, undefined],
+    ] as const) {
+      const response = await send(other, method, path, body);
+      expect(response.status, `${method} ${path}`).toBe(404);
+      expect(response.body.error.code).toBe("NOT_FOUND");
+    }
+    expect((await get(organizer, `/api/events/${id}`)).body).toMatchObject({ title: "React 入門ハンズオン", status: "DRAFT" });
+  });
+
+  // EA-19
+  it("下書きと、始まったイベントは中止できない", async () => {
+    const draft = await createEvent(organizer, { publish: false });
+    const started = await insertEvent(prisma, BigInt(organizer.id), { startsAt: hoursFromNow(-1) });
+    for (const id of [draft, String(started)]) {
+      const response = await send(organizer, "post", `/api/events/${id}/cancel`);
+      expect(response.status).toBe(409);
+      expect(response.body.error.code).toBe("EVENT_NOT_OPEN");
+    }
+  });
+
   // EA-07（AC-2-6）
   it("定員を今の参加者数より少なくできない", async () => {
     const id = await createEvent(organizer);
