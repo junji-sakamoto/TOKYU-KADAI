@@ -57,9 +57,9 @@ jobs:
       - name: "E2E"
         run: npx playwright install --with-deps --only-shell chromium && npm run test:e2e
         working-directory: frontend
-      # 失敗の原因を調べられるよう、操作の記録を残す
-      - name: "E2E: 失敗したときの記録"
-        if: failure()
+      # 失敗の原因を調べられるよう、操作の記録を残す。やり直して合格したとき（flaky）も調べられるよう、いつも残す
+      - name: "E2E: 操作の記録"
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: e2e-results
