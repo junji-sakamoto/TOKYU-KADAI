@@ -32,6 +32,9 @@ services:
       # 値は Render の画面で入れる（Supabase の接続先）。ここには書かない
       - key: DATABASE_URL
         sync: false
+      # データベースが本物かを確かめる証明書（秘密の値ではない。docs/公開の手順.md）
+      - key: DATABASE_CA_FILE
+        value: certs/supabase-ca.crt
       # ログイン（段階1）。秘密の値は Render の画面で入れる
       - key: INVITE_CODE
         sync: false

@@ -2,6 +2,8 @@ import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { JwtModule } from "@nestjs/jwt";
 import { ThrottlerModule } from "@nestjs/throttler";
+import type { Request } from "express";
+import { clientIp } from "../common/client-ip.js";
 import { APP_ENV } from "../common/env.module.js";
 import type { Env } from "../common/env.js";
 import { UsersModule } from "../users/users.module.js";
@@ -26,6 +28,8 @@ import { RefreshTokensRepository } from "./refresh-tokens.repository.js";
     ThrottlerModule.forRootAsync({
       inject: [APP_ENV],
       useFactory: (env: Env) => ({
+        // 接続元の IP アドレスごとに数える
+        getTracker: (request) => clientIp(request as Request, env.NODE_ENV),
         throttlers: [
           { name: "login", ttl: 60_000, limit: env.THROTTLE_LOGIN_LIMIT },
           { name: "register", ttl: 60 * 60_000, limit: env.THROTTLE_REGISTER_LIMIT },
