@@ -27,9 +27,19 @@ export class UsersService {
       displayName: user.displayName,
       bio: user.bio,
       email: user.email,
-      // 運営者かどうかは、毎回、環境変数と比べて決める。どちらも小文字にそろえてある（US-02）
-      isOperator: this.env.OPERATOR_EMAILS.includes(user.email.toLowerCase()),
+      isOperator: this.isOperatorEmail(user.email),
     };
+  }
+
+  /** 運営者かどうかは、毎回、環境変数と比べて決める。どちらも小文字にそろえてある（US-02、CM-12） */
+  private isOperatorEmail(email: string): boolean {
+    return this.env.OPERATOR_EMAILS.includes(email.toLowerCase());
+  }
+
+  /** その人が運営者か。運営者だけの操作（問い合わせ。機能定義書 08 2章）で、頼みのたびに確かめる */
+  async isOperator(userId: bigint): Promise<boolean> {
+    const user = await this.users.findById(userId);
+    return user !== null && this.isOperatorEmail(user.email);
   }
 
   /** ログインしている人。ログインのあとに消えることはないが、念のため、いなければログインし直してもらう */

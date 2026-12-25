@@ -3,14 +3,18 @@ import { join } from "node:path";
 import { type DynamicModule, Module } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 import { ServeStaticModule } from "@nestjs/serve-static";
+import { AnnouncementsModule } from "./announcements/announcements.module.js";
 import { AuthModule } from "./auth/auth.module.js";
 import { CalendarModule } from "./calendar/calendar.module.js";
 import { ApiErrorFilter } from "./common/api-error.filter.js";
 import { EnvModule } from "./common/env.module.js";
 import type { Env } from "./common/env.js";
 import { EventsModule } from "./events/events.module.js";
+import { FeedbackModule } from "./feedback/feedback.module.js";
+import { InquiriesModule } from "./inquiries/inquiries.module.js";
 import { NotificationsModule } from "./notifications/notifications.module.js";
 import { OrganizerModule } from "./organizer/organizer.module.js";
+import { QuestionsModule } from "./questions/questions.module.js";
 import { RegistrationsModule } from "./registrations/registrations.module.js";
 import { UsersModule } from "./users/users.module.js";
 import { HealthController } from "./health/health.controller.js";
@@ -57,6 +61,10 @@ export class AppModule {
         OrganizerModule,
         NotificationsModule,
         CalendarModule,
+        QuestionsModule,
+        AnnouncementsModule,
+        InquiriesModule,
+        FeedbackModule,
         ...frontendModule(options.frontendDir),
       ],
       controllers: [HealthController],

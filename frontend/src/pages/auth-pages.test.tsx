@@ -10,9 +10,6 @@ import { ApiError, type Me } from "../api/types";
 import { ToastProvider } from "../components/Toast";
 import { routes } from "../router";
 
-// 本物の形の呼び出しを土台にする(まだ作っていない機能は NOT_IMPLEMENTED を返し、画面は止まらない)
-vi.mock("../api", async () => ({ api: (await import("./../api/real-api")).api }));
-
 // 画面の移り変わりを待つ。テストをたくさん同時に流すと遅くなるので、ふつう(1秒)より長く待つ
 configure({ asyncUtilTimeout: 5000 });
 

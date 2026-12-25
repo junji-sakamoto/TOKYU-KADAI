@@ -66,12 +66,6 @@ export function SignupPage() {
           ログイン
         </Link>
       </p>
-      {/* 試作の見本。本物の形(VITE_API_MODE=real)では出さない */}
-      {api.demo && (
-        <aside className="mt-6 rounded border-2 border-dashed border-amber-400 bg-amber-50 p-3 text-xs text-amber-900">
-          試作の招待コード（ダミー）：<strong>{api.demo.hints.inviteCode}</strong>
-        </aside>
-      )}
     </>
   );
 }

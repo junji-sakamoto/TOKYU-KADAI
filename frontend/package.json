@@ -1,7 +1,7 @@
 {
   "name": "event-platform-frontend",
   "version": "0.1.0",
-  "description": "イベント予約管理アプリの画面。今はダミーのデータで動く試作",
+  "description": "イベント予約管理アプリの画面",
   "private": true,
   "type": "module",
   "engines": {
@@ -15,7 +15,6 @@
     "typecheck": "tsc -b",
     "test": "node scripts/test.mjs run",
     "test:tz": "node scripts/test.mjs run --env TZ=America/Los_Angeles",
-    "check:real-build": "node scripts/check-real-build.mjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {

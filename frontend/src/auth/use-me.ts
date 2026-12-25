@@ -16,9 +16,6 @@ export function useMe() {
         return await api.auth.me();
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) return null;
-        // 本物の形で、ログインをまだ作っていない間(段階0)は、ログインしていないのと同じに扱う。
-        // 画面全体を止めずに S-1 を出し、ログインのボタンで「この機能はまだ作っていません」と知らせる(CR-004)
-        if (e instanceof ApiError && e.code === "NOT_IMPLEMENTED") return null;
         throw e;
       }
     },

@@ -4,8 +4,9 @@ import { parseBody } from "../common/validate.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { UsersRepository } from "../users/users.repository.js";
 import { type Availability, computeAvailability } from "./availability.js";
-import { type Cursor, decodeCursor, encodeCursor } from "./cursor.js";
-import { type EventOrder, parseSearch } from "./search.js";
+import { encodeCursor, readCursor } from "./cursor.js";
+import { type FeedbackState, feedbackState, isAcceptingMessages } from "./feedback-state.js";
+import { parseSearch } from "./search.js";
 import {
   CAPACITY_TOO_SMALL,
   NOT_OPEN,
@@ -41,6 +42,10 @@ export type EventView = {
   isOrganizer: boolean;
   isRegistered: boolean;
   createdAt: string;
+  /** 質問の数、お知らせを送れるか、アンケートの状態（機能定義書 08 7章） */
+  questionCount: number;
+  canAnnounce: boolean;
+  feedback: FeedbackState;
 };
 
 export type EventListView = { items: EventView[]; nextCursor: string | null };
@@ -103,8 +108,9 @@ export class EventsService {
   /** F-12 詳細。下書きは主催者だけ。ほかの人には「見つかりません」と同じ返事にする（EVS-05） */
   async get(viewerId: bigint, id: bigint): Promise<EventView> {
     const row = await this.findVisible(viewerId, id);
-    const registered = await this.events.registeredEventIds(viewerId, [row.id]);
-    return toView(row, viewerId, registered.has(row.id), new Date(), true);
+    const now = new Date();
+    const mine = await this.mine(viewerId, [row], now);
+    return toView(row, viewerId, mine, now, true);
   }
 
   /**
@@ -244,8 +250,13 @@ export class EventsService {
     }
   }
 
-  /** 見てよいイベント。ない、またはほかの人の下書きなら 404 */
-  private async findVisible(viewerId: bigint, id: bigint): Promise<EventRow> {
+  /** その人が、そのイベントに申し込み中か */
+  async isRegistered(userId: bigint, eventId: bigint): Promise<boolean> {
+    return (await this.events.registeredEventIds(userId, [eventId])).has(eventId);
+  }
+
+  /** 見てよいイベント。ない、またはほかの人の下書きなら 404。やり取り（質問、お知らせ、アンケート）でも使う */
+  async findVisible(viewerId: bigint, id: bigint): Promise<EventRow> {
     const row = await this.events.findById(id);
     if (!row || (row.status === "DRAFT" && row.organizerId !== viewerId)) throw NOT_FOUND();
     return row;
@@ -267,25 +278,29 @@ export class EventsService {
     }
   }
 
-  /** 一覧の形にする。申し込んでいるかは、20件の ID でまとめて1回だけ調べる（N+1 を避ける） */
+  /**
+   * 申し込み中のものと、アンケートを送ったものを調べる。どちらも、まとめて1回だけ（N+1 を避ける）。
+   * アンケートは、申し込み中で終わったものがあるときだけ調べる
+   */
+  private async mine(viewerId: bigint, rows: EventRow[], now: Date): Promise<Mine> {
+    const registered = await this.events.registeredEventIds(viewerId, rows.map((row) => row.id));
+    const ended = rows.filter((row) => registered.has(row.id) && row.endsAt.getTime() <= now.getTime());
+    const feedbackSent = ended.length > 0 ? await this.events.feedbackSentEventIds(viewerId, ended.map((row) => row.id)) : new Set<bigint>();
+    return { registered, feedbackSent };
+  }
+
+  /** 一覧の形にする */
   private async toListView(viewerId: bigint, page: EventPage, now: Date): Promise<EventListView> {
-    const registered = await this.events.registeredEventIds(
-      viewerId,
-      page.rows.map((row) => row.id),
-    );
+    const mine = await this.mine(viewerId, page.rows, now);
     return {
-      items: page.rows.map((row) => toView(row, viewerId, registered.has(row.id), now, false)),
+      items: page.rows.map((row) => toView(row, viewerId, mine, now, false)),
       nextCursor: page.next ? encodeCursor(page.next) : null,
     };
   }
 }
 
-/** 続きの印。なければ null。文字でない（?cursor=a&cursor=b など）ときと、並べ替えが合わないときも 400 */
-function readCursor(value: unknown, order: EventOrder): Cursor | null {
-  if (value === undefined || value === "") return null;
-  if (typeof value !== "string") throw new ApiError(400, "BAD_REQUEST", "続きの印が正しくありません");
-  return decodeCursor(value, order);
-}
+/** 見ている人が申し込み中のイベントと、アンケートを送ったイベントの ID */
+type Mine = { registered: Set<bigint>; feedbackSent: Set<bigint> };
 
 function startsAtError(message: string): ApiError {
   return new ApiError(400, "VALIDATION_FAILED", "入力に問題があります", { startsAt: [message] });
@@ -331,8 +346,9 @@ function changedFields(row: EventRow, next: EventData): Partial<EventData> {
  * 返す形にする。参加用の URL は、申し込み中の人と主催者にだけ返す（画面で隠すだけにしない。EVS-06）。
  * 説明は文字のまま返す（HTML として変えない。AC-2-10）
  */
-function toView(row: EventRow, viewerId: bigint, isRegistered: boolean, now: Date, full: boolean): EventView {
+function toView(row: EventRow, viewerId: bigint, mine: Mine, now: Date, full: boolean): EventView {
   const isOrganizer = row.organizerId === viewerId;
+  const isRegistered = mine.registered.has(row.id);
   return {
     id: String(row.id),
     title: row.title,
@@ -354,5 +370,8 @@ function toView(row: EventRow, viewerId: bigint, isRegistered: boolean, now: Dat
     isOrganizer,
     isRegistered,
     createdAt: row.createdAt.toISOString(),
+    questionCount: row._count.questions,
+    canAnnounce: isOrganizer && isAcceptingMessages(row, now),
+    feedback: feedbackState(row, { isOrganizer, isRegistered, sent: mine.feedbackSent.has(row.id) }, now),
   };
 }

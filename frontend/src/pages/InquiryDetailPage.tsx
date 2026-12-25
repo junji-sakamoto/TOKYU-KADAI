@@ -49,7 +49,7 @@ function InquiryView({ inquiry: i }: { inquiry: InquiryDetail }) {
       close();
       toast("返信しました");
     } catch (e) {
-      toast(errorMessage(e), "error");
+      toast(errorMessage(e, { useServerMessage: true }), "error");
     } finally {
       await refresh();
     }
@@ -60,7 +60,7 @@ function InquiryView({ inquiry: i }: { inquiry: InquiryDetail }) {
       await api.operator.setStatus(i.id, status);
       toast(`「${INQUIRY_STATUS_LABEL[status]}」にしました`);
     } catch (e) {
-      toast(errorMessage(e), "error");
+      toast(errorMessage(e, { useServerMessage: true }), "error");
       throw e;
     } finally {
       await refresh();

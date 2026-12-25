@@ -11,9 +11,6 @@ import { ApiError, type EventItem, type Me } from "../api/types";
 import { ToastProvider } from "../components/Toast";
 import { routes } from "../router";
 
-// 本物の形の呼び出しを土台にする(まだ作っていない機能は NOT_IMPLEMENTED を返し、画面は止まらない)
-vi.mock("../api", async () => ({ api: (await import("./../api/real-api")).api }));
-
 configure({ asyncUtilTimeout: 5000 });
 
 const TARO: Me = { id: "1", displayName: "太郎", bio: null, email: "taro@example.com", isOperator: false };

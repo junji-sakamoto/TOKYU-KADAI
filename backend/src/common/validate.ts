@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ApiError } from "./api-error.js";
+import { countChars, fitsColumn, trimAll } from "./text.js";
 
 /**
  * 文字の項目。送られなかった（undefined、null）ときは空の文字として扱い、「〜を入力してください」の文言を出す。
@@ -7,6 +8,16 @@ import { ApiError } from "./api-error.js";
  */
 export function text() {
   return z.preprocess((value) => value ?? "", z.string({ error: "文字で入力してください" }));
+}
+
+/** 前後の空白と改行を除いて、1〜max 文字の文章（質問、お知らせ、問い合わせなど。機能定義書 08 4章） */
+export function sentence(max: number, empty: string, tooLong: (n: number) => string) {
+  return text()
+    .transform(trimAll)
+    .superRefine((value, ctx) => {
+      if (value.length === 0) ctx.addIssue({ code: "custom", message: empty });
+      else if (!fitsColumn(value, max)) ctx.addIssue({ code: "custom", message: tooLong(countChars(value)) });
+    });
 }
 
 /**

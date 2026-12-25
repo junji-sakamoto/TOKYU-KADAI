@@ -13,6 +13,8 @@ const WITH_RELATIONS = {
   organizer: { select: { id: true, displayName: true } },
   category: true,
   tags: { select: { tag: { select: { name: true } } }, orderBy: { tag: { name: "asc" } } },
+  // 質問の数。同じ1回の SQL の中で数える（N+1 にならない）
+  _count: { select: { questions: true } },
 } satisfies Prisma.EventInclude;
 
 export type EventRow = Prisma.EventGetPayload<{ include: typeof WITH_RELATIONS }>;
@@ -212,6 +214,16 @@ export class EventsRepository {
     if (eventIds.length === 0) return new Set();
     const rows = await this.prisma.registration.findMany({
       where: { userId, status: "REGISTERED", eventId: { in: eventIds } },
+      select: { eventId: true },
+    });
+    return new Set(rows.map((row) => row.eventId));
+  }
+
+  /** その人がアンケートを送ったイベントの ID。まとめて1回だけ調べる（機能定義書 08 7章） */
+  async feedbackSentEventIds(userId: bigint, eventIds: bigint[]): Promise<Set<bigint>> {
+    if (eventIds.length === 0) return new Set();
+    const rows = await this.prisma.eventFeedback.findMany({
+      where: { userId, eventId: { in: eventIds } },
       select: { eventId: true },
     });
     return new Set(rows.map((row) => row.eventId));

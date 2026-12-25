@@ -10,3 +10,6 @@ export const E2E_INVITE_CODE = "e2e-invite-code";
  * 待てる長さで確かめるため、短くする
  */
 export const E2E_ACCESS_TOKEN_TTL_SECONDS = 3;
+
+/** E2E の運営者のメールアドレス(見本。サーバーの OPERATOR_EMAILS に入れる) */
+export const E2E_OPERATOR_EMAIL = "operator@example.com";

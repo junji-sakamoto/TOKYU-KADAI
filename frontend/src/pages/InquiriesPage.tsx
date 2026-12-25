@@ -41,7 +41,7 @@ export function InquiriesPage() {
       void queryClient.invalidateQueries({ queryKey: ["inquiries"] });
       navigate(`/inquiries/${created.id}`);
     } catch (e) {
-      toast(errorMessage(e), "error");
+      toast(errorMessage(e, { useServerMessage: true }), "error");
     }
   };
 

@@ -8,8 +8,6 @@ import { ME_KEY } from "../auth/use-me";
 import { Layout } from "./Layout";
 import { ToastProvider } from "./Toast";
 
-vi.mock("../api", async () => ({ api: (await import("../api/real-api")).api }));
-
 afterEach(() => {
   vi.restoreAllMocks();
 });

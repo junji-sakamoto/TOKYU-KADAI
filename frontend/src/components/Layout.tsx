@@ -5,7 +5,6 @@ import { api } from "../api";
 import { ME_KEY, useMe } from "../auth/use-me";
 import { notificationText, UNREAD_KEY } from "../lib/notifications";
 import { HINT } from "../lib/button-hints";
-import { DemoPanel } from "./DemoPanel";
 import { Tooltip } from "./Tooltip";
 import { useToast } from "./toast-context";
 
@@ -133,6 +132,8 @@ function useRealtimeNotifications() {
         void queryClient.invalidateQueries({ queryKey: ["notifications", "list"] });
         void queryClient.invalidateQueries({ queryKey: ["events"] });
         void queryClient.invalidateQueries({ queryKey: ["organizer"] });
+        void queryClient.invalidateQueries({ queryKey: ["inquiries"] });
+        if (n.type === "ANNOUNCEMENT") void queryClient.invalidateQueries({ queryKey: ["announcements", n.event?.id] });
         toast(`🔔 ${notificationText(n)}`);
       }, () => {
         void queryClient.invalidateQueries({ queryKey: UNREAD_KEY });
@@ -146,9 +147,9 @@ function useRealtimeNotifications() {
 export function Layout() {
   const me = useMe().data!;
   useRealtimeNotifications();
-  // 作る・直す画面では、入力欄にかぶるので「＋」を出さない
+  // 書く画面では、入力欄や「送る」のボタンにかぶるので「＋」を出さない
   const { pathname } = useLocation();
-  const editing = pathname === "/events/new" || pathname.endsWith("/edit");
+  const editing = /\/(new|edit|feedback)$/.test(pathname);
 
   return (
     <div className="min-h-dvh pb-20 md:pb-8">
@@ -221,9 +222,6 @@ export function Layout() {
           </Tooltip>
         ))}
       </nav>
-
-      {/* 試作のデモの操作盤。ダミーの形(VITE_API_MODE=mock)のときだけ出す */}
-      {api.demo && <DemoPanel demo={api.demo} />}
     </div>
   );
 }

@@ -23,7 +23,7 @@ const EVENT = {
 };
 
 function row(id: bigint, userId: bigint, type: NotificationRow["type"]): NotificationRow {
-  return { id, userId, type, eventId: 12n, eventTitle: "React 入門", readAt: null, createdAt: AT, actor: null };
+  return { id, userId, type, eventId: 12n, eventTitle: "React 入門", inquiry: null, readAt: null, createdAt: AT, actor: null };
 }
 
 let repo: {
@@ -180,5 +180,31 @@ describe("COMMIT のあとに送る", () => {
   it("通知がなければ、何も読まない", async () => {
     await expect(service.deliver([])).resolves.toBe(0);
     expect(repo.findByIds).not.toHaveBeenCalled();
+  });
+
+  // NS-13（機能定義書 08 4.2）
+  it("お知らせのメールには、渡された題と本文を書く。渡されなければ送らない", async () => {
+    repo.findByIds.mockResolvedValue([row(1n, 3n, "ANNOUNCEMENT")]);
+    const list: CreatedNotification[] = [{ id: 1n, userId: 3n, eventId: 12n, type: "ANNOUNCEMENT" }];
+    expect(await service.deliver(list, { title: "持ち物", body: "PC" })).toBe(0);
+    expect(mail.send).toHaveBeenCalledWith(expect.objectContaining({ subject: "【お知らせ】React 入門：持ち物" }));
+    mail.send.mockClear();
+    expect(await service.deliver(list)).toBe(1);
+    expect(mail.send).not.toHaveBeenCalled();
+  });
+
+  // NS-14（機能定義書 08 4.3）
+  it("問い合わせの返信は、アプリの通知だけ。イベントの代わりに問い合わせの題を付ける", async () => {
+    repo.findByIds.mockResolvedValue([
+      { ...row(1n, 3n, "INQUIRY_REPLIED"), eventId: null, eventTitle: null, inquiry: { id: 7n, subject: "表示されない" } },
+    ]);
+    await service.deliver([{ id: 1n, userId: 3n, eventId: null, type: "INQUIRY_REPLIED" }]);
+    expect(gateway.emitTo).toHaveBeenCalledWith(
+      3n,
+      expect.objectContaining({
+        notification: expect.objectContaining({ event: null, inquiry: { id: "7", subject: "表示されない" }, actor: null }),
+      }),
+    );
+    expect(mail.send).not.toHaveBeenCalled();
   });
 });

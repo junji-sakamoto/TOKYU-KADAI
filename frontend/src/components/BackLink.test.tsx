@@ -10,8 +10,6 @@ import { routes } from "../router";
 import { BackLink } from "./BackLink";
 import { ToastProvider } from "./Toast";
 
-vi.mock("../api", async () => ({ api: (await import("../api/real-api")).api }));
-
 configure({ asyncUtilTimeout: 5000 });
 
 afterEach(() => {

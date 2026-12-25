@@ -2,6 +2,8 @@
 
 body {
   font-family: "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  /* 区切りのない長い文字(URL など)も折り返し、横にはみ出さないようにする */
+  overflow-wrap: break-word;
 }
 
 /* キーボードで選んでいる所に、太い枠線を出す(画面設計 4章) */

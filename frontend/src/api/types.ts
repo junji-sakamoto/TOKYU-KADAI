@@ -208,9 +208,8 @@ export type ErrorCode =
   | "TOO_MANY_REQUESTS"
   | "INTERNAL_ERROR"
   | "SERVICE_UNAVAILABLE"
-  // ここから下は、サーバーは返さない、画面の中だけの code(機能定義書 01 7.1 の表の下)
-  | "NETWORK_ERROR"
-  | "NOT_IMPLEMENTED";
+  // サーバーは返さない、画面の中だけの code(機能定義書 01 7.1 の表の下)
+  | "NETWORK_ERROR";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -247,13 +246,12 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   FEEDBACK_NOT_OPEN: "アンケートは、イベントが終わってから30日のあいだだけ送れます",
   FEEDBACK_ALREADY_SENT: "このイベントのアンケートは送信済みです",
   NETWORK_ERROR: "サーバーにつながりませんでした。時間をおいてもう一度お試しください",
-  NOT_IMPLEMENTED: "この機能はまだ作っていません",
 };
 
 /**
  * 画面に出すエラーの文言。
  * useServerMessage を付けると、サーバーの文言をそのまま使う。同じ code でも場面で文言が違うもの
- * (EVENT_NOT_OPEN は、申し込みでは「受け付けていません」、イベントを直すときは「直せません」)に使う
+ * (EVENT_NOT_OPEN は、申し込みでは「受け付けていません」、質問やお知らせでは「送れません」)に使う
  */
 export function errorMessage(error: unknown, options: { useServerMessage?: boolean } = {}): string {
   if (error instanceof ApiError) {

@@ -13,6 +13,10 @@ export function collectErrors(page: Page): string[] {
     // 窓口の 401 は数えない。ログインする前の /api/auth/me と、ログインの期限(E2E では3秒)が切れたときに返り、
     // 画面は自動で期限を延ばして(/api/auth/refresh)読み直す。延ばせなければログインの画面に移るので、テストの確かめで気づける
     if (message.location().url.includes("/api/") && message.text().includes("401")) return;
+    // リアルタイム通信の 400 も数えない。期限が切れたトークンでつなごうとして断られると、接続を閉じる知らせと、
+    // 返事を待っていた頼みが行き違い、もうない接続への頼みとして 400 が返ることがある。画面はトークンを出し直して、
+    // つなぎ直す。つながらなければ、通知のテスト(E2E-34〜36、46、47)で気づける
+    if (message.location().url.includes("/socket.io/") && message.text().includes("400")) return;
     errors.push(message.text());
   });
   page.on("pageerror", (error) => errors.push(error.message));

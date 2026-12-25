@@ -37,6 +37,7 @@ function row(overrides: Partial<EventRow> = {}): EventRow {
     organizer: { id: ORGANIZER, displayName: "主催者" },
     category: { id: 1, slug: "programming", name: "プログラミング", sortOrder: 1 },
     tags: [{ tag: { name: "react" } }],
+    _count: { questions: 0 },
     ...overrides,
   };
 }
@@ -80,6 +81,7 @@ beforeEach(() => {
     listOrganized: vi.fn<EventsRepository["listOrganized"]>().mockResolvedValue({ rows: [], next: null }),
     countOrganized: vi.fn<EventsRepository["countOrganized"]>().mockResolvedValue(COUNTS),
     registeredEventIds: vi.fn<EventsRepository["registeredEventIds"]>().mockResolvedValue(new Set()),
+    feedbackSentEventIds: vi.fn<EventsRepository["feedbackSentEventIds"]>().mockResolvedValue(new Set()),
     suggestTags: vi.fn<EventsRepository["suggestTags"]>().mockResolvedValue([]),
   };
   users = {
@@ -485,5 +487,28 @@ describe("主催するイベントのタブ（段階5）", () => {
       { order: "past", at: NOW, id: 1n },
     ]);
     expect(await failure(service.listOrganized(ORGANIZER, "published", pastCursor))).toMatchObject({ status: 400 });
+  });
+});
+
+describe("やり取りの項目（機能定義書 08 7章）", () => {
+  // CMS-04
+  it("質問の数と、主催者がお知らせを送れるかを付ける", async () => {
+    repo.findById.mockResolvedValue(row({ _count: { questions: 3 } }));
+    expect(await service.get(ORGANIZER, 10n)).toMatchObject({ questionCount: 3, canAnnounce: true, feedback: null });
+    expect(await service.get(OTHER, 10n)).toMatchObject({ questionCount: 3, canAnnounce: false, feedback: null });
+  });
+
+  // CMS-05 アンケートを送ったかは、申し込み中で終わったものだけ、まとめて1回だけ調べる
+  it("一覧では、申し込み中で終わったイベントのアンケートを、1回だけ調べる", async () => {
+    const ended = { startsAt: hours(-3), endsAt: hours(-1), deadlineAt: hours(-3) };
+    repo.listRegistered.mockResolvedValue({
+      rows: [row({ id: 10n, ...ended }), row({ id: 11n, ...ended }), row({ id: 12n })],
+      next: null,
+    });
+    repo.registeredEventIds.mockResolvedValue(new Set([10n, 11n, 12n]));
+    repo.feedbackSentEventIds.mockResolvedValue(new Set([11n]));
+    const { items } = await service.listRegistered(OTHER, "past", undefined);
+    expect(items.map((e) => e.feedback)).toEqual(["CAN_SEND", "SENT", null]);
+    expect(repo.feedbackSentEventIds.mock.calls).toEqual([[OTHER, [10n, 11n]]]);
   });
 });

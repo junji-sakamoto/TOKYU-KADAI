@@ -2,6 +2,7 @@
 // 上限は、決めた値（10回）のまま確かめる。テストごとにアプリを作り直し、数えた回数を持ち越さない
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { cookieHeader } from "./support/cookies.js";
 import { createTestApp, TEST_INVITE_CODE, TEST_ORIGIN } from "./support/test-app.js";
 
 type TestApp = Awaited<ReturnType<typeof createTestApp>>;
@@ -67,5 +68,42 @@ describe("回数の制限", () => {
   // RL-04
   it("ほかの窓口は制限しない", async () => {
     for (let i = 0; i < 20; i++) expect((await request(t.server).get("/api/health")).status).toBe(200);
+  });
+});
+
+describe("やり取りの回数の制限（ログインしている人ごと。機能定義書 08 4.5）", () => {
+  async function signup(): Promise<string> {
+    const response = await request(t.server)
+      .post("/api/auth/register")
+      .set("Origin", TEST_ORIGIN)
+      .send({
+        inviteCode: TEST_INVITE_CODE,
+        email: `limit-${Math.random().toString(36).slice(2)}@example.com`,
+        displayName: "太郎",
+        password: "abc12345",
+      });
+    expect(response.status).toBe(201);
+    return cookieHeader(response);
+  }
+
+  // RL-06 ないイベント・問い合わせに送っても数える。5回までは 400 か 404、6回目は 429
+  it.each([
+    ["質問", "/api/events/999999/questions"],
+    ["お知らせ", "/api/events/999999/announcements"],
+    ["問い合わせ", "/api/inquiries"],
+    ["返信", "/api/inquiries/999999/replies"],
+    ["アンケート", "/api/events/999999/feedback"],
+  ])("%sは5回まで。6回目は 429。ほかの人は数えられない", async (_label, path) => {
+    const [taro, hanako] = [await signup(), await signup()];
+    const post = (cookie: string) => request(t.server).post(path).set("Origin", TEST_ORIGIN).set("Cookie", cookie).send({});
+    for (let i = 0; i < 5; i++) expect([400, 404]).toContain((await post(taro)).status);
+    const blocked = await post(taro);
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error).toEqual({
+      code: "TOO_MANY_REQUESTS",
+      message: "送った回数が多すぎます。しばらくしてからもう一度お試しください",
+    });
+    // 同じ IP アドレスでも、別の人は送れる
+    expect([400, 404]).toContain((await post(hanako)).status);
   });
 });

@@ -7,10 +7,10 @@ export function jstDate(days: number): string {
   return new Date(Date.now() + days * 86_400_000 + 9 * 3_600_000).toISOString().slice(0, 10);
 }
 
-/** "2027-01-10" を、画面の出し方 "1月10日(日)" の正規表現にする(曜日は問わない) */
+/** "2027-01-10" を、画面の出し方 "1月10日(日)" の正規表現にする(曜日は問わない)。今年でなければ年も付く(画面設計 4章) */
 export function dayPattern(date: string): string {
   const [, m, d] = date.split("-").map(Number);
-  return `${m}月${d}日\\(.\\)`;
+  return `(?:\\d{4}年)?${m}月${d}日\\(.\\)`;
 }
 
 /** テストごとに違う文字(一覧に、ほかのテストのイベントも並ぶため) */

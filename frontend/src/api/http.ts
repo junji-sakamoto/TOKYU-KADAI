@@ -60,7 +60,6 @@ function refreshSession(): Promise<void> {
 
 /**
  * サーバーを呼び、成功なら中身を返す。失敗なら ApiError を投げる。
- * ダミー(src/mock)が投げるものと同じ形にそろえ、画面の側を変えずに済むようにする。
  * アクセストークンが切れていたら(401 TOKEN_EXPIRED)、1回だけ出し直して、同じ頼みを送り直す(機能定義書 01 4.2)
  */
 export function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
