@@ -187,7 +187,7 @@ npm run dev                   # 止めるときは Ctrl + C
 今あるもの。
 
 ```
-tokytu-kadai/
+TOKYU-KADAI/
 ├── README.md            この文書（プロジェクトの入口）
 ├── CLAUDE.md            Claude Code への作業の決まり
 ├── docker-compose.yml   手元のデータベース（PostgreSQL 17.12）
