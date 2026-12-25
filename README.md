@@ -25,7 +25,7 @@
 
 ## 機能の紹介（動画と GIF）
 
-機能ごとに1本ずつ、短い動画にしました。見たい機能の名前を押すと、その動画に移ります。GIF はこのページの中で動きます。
+機能ごとに1本ずつ、短い動画にしました。見たい機能の名前を押すと、その動画に移ります。動画はこのページの中で動き、テロップはいちばん下に出ます。大きく見たいときは、各動画の下のリンクから MP4 をダウンロードしてください。
 
 | 番号 | 機能 | できること |
 | --- | --- | --- |
@@ -48,7 +48,7 @@
 
 ![新規登録とログイン](docs/demo/01-login.gif)
 
-[MP4で見る](docs/demo/01-login.mp4)
+[MP4をダウンロードする（画質がよい）](docs/demo/01-login.mp4?raw=true)
 
 <details>
 <summary>テロップの一覧</summary>
@@ -68,7 +68,7 @@
 
 ![イベントを作る](docs/demo/02-create-event.gif)
 
-[MP4で見る](docs/demo/02-create-event.mp4)
+[MP4をダウンロードする（画質がよい）](docs/demo/02-create-event.mp4?raw=true)
 
 <details>
 <summary>テロップの一覧</summary>
@@ -88,7 +88,7 @@
 
 ![探す](docs/demo/03-search.gif)
 
-[MP4で見る](docs/demo/03-search.mp4)
+[MP4をダウンロードする（画質がよい）](docs/demo/03-search.mp4?raw=true)
 
 <details>
 <summary>テロップの一覧</summary>
@@ -109,7 +109,7 @@
 
 ![申し込み](docs/demo/04-register.gif)
 
-[MP4で見る](docs/demo/04-register.mp4)
+[MP4をダウンロードする（画質がよい）](docs/demo/04-register.mp4?raw=true)
 
 <details>
 <summary>テロップの一覧</summary>
@@ -129,7 +129,7 @@
 
 ![主催者の画面](docs/demo/05-organizer.gif)
 
-[MP4で見る](docs/demo/05-organizer.mp4)
+[MP4をダウンロードする（画質がよい）](docs/demo/05-organizer.mp4?raw=true)
 
 <details>
 <summary>テロップの一覧</summary>
@@ -149,7 +149,7 @@
 
 ![通知](docs/demo/06-notification.gif)
 
-[MP4で見る](docs/demo/06-notification.mp4)
+[MP4をダウンロードする（画質がよい）](docs/demo/06-notification.mp4?raw=true)
 
 <details>
 <summary>テロップの一覧</summary>
@@ -169,7 +169,7 @@
 
 ![カレンダー](docs/demo/07-calendar.gif)
 
-[MP4で見る](docs/demo/07-calendar.mp4)
+[MP4をダウンロードする（画質がよい）](docs/demo/07-calendar.mp4?raw=true)
 
 <details>
 <summary>テロップの一覧</summary>
@@ -189,7 +189,7 @@
 
 ![質問](docs/demo/08-question.gif)
 
-[MP4で見る](docs/demo/08-question.mp4)
+[MP4をダウンロードする（画質がよい）](docs/demo/08-question.mp4?raw=true)
 
 <details>
 <summary>テロップの一覧</summary>
@@ -208,7 +208,7 @@
 
 ![お知らせ](docs/demo/09-announcement.gif)
 
-[MP4で見る](docs/demo/09-announcement.mp4)
+[MP4をダウンロードする（画質がよい）](docs/demo/09-announcement.mp4?raw=true)
 
 <details>
 <summary>テロップの一覧</summary>
@@ -227,7 +227,7 @@
 
 ![アンケート](docs/demo/10-feedback.gif)
 
-[MP4で見る](docs/demo/10-feedback.mp4)
+[MP4をダウンロードする（画質がよい）](docs/demo/10-feedback.mp4?raw=true)
 
 <details>
 <summary>テロップの一覧</summary>
@@ -246,7 +246,7 @@
 
 ![運営への問い合わせ](docs/demo/11-inquiry.gif)
 
-[MP4で見る](docs/demo/11-inquiry.mp4)
+[MP4をダウンロードする（画質がよい）](docs/demo/11-inquiry.mp4?raw=true)
 
 <details>
 <summary>テロップの一覧</summary>
@@ -266,7 +266,7 @@
 
 ![スマートフォンの幅](docs/demo/12-phone.gif)
 
-[MP4で見る](docs/demo/12-phone.mp4)
+[MP4をダウンロードする（画質がよい）](docs/demo/12-phone.mp4?raw=true)
 
 <details>
 <summary>テロップの一覧</summary>
