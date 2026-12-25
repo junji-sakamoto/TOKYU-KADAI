@@ -10,10 +10,10 @@ services:
     branch: main
     # GitHub の自動の点検（CI）が通ったときだけ公開する
     autoDeployTrigger: checksPass
-    # 画面（frontend）を本物の形で組み立て、API と同じサーバー（backend）から配る。
+    # 画面（frontend）を組み立て、API と同じサーバー（backend）から配る。
     # 無料のプランでは公開の直前だけの命令が使えないので、組み立ての最後に表を作り直す（RaiseChat と同じ）
     buildCommand: >-
-      npm ci --include=dev --prefix frontend && VITE_API_MODE=real npm run build --prefix frontend &&
+      npm ci --include=dev --prefix frontend && npm run build --prefix frontend &&
       npm ci --include=dev --prefix backend && npm run build --prefix backend &&
       npm run db:deploy --prefix backend
     startCommand: npm start --prefix backend

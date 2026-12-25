@@ -4,9 +4,9 @@
 import type { NotificationType, Prisma } from "../generated/prisma/client.js";
 
 /** 作った通知。COMMIT のあとに送るのに使う */
-export type CreatedNotification = { id: bigint; userId: bigint; eventId: bigint; type: NotificationType };
+export type CreatedNotification = { id: bigint; userId: bigint; eventId: bigint | null; type: NotificationType };
 
-/** 1人ずつ決まった相手に送る通知（申し込みの確定、主催者への新しい申し込み・キャンセル） */
+/** 1人ずつ決まった相手に送る通知（申し込みの確定、主催者への新しい申し込み・キャンセル、質問と答え） */
 export type NotificationInput = {
   userId: bigint;
   eventId: bigint;
@@ -33,14 +33,25 @@ export async function insertNotifications(
   });
 }
 
+/** 問い合わせた人に「運営から返信が届いた」の通知を作る（機能定義書 08 4.3）。イベントの通知ではないので、問い合わせにつなぐ */
+export async function insertInquiryReplied(
+  tx: Prisma.TransactionClient,
+  inquiry: { id: bigint; userId: bigint },
+): Promise<CreatedNotification[]> {
+  return tx.notification.createManyAndReturn({
+    data: [{ userId: inquiry.userId, inquiryId: inquiry.id, type: "INQUIRY_REPLIED" }],
+    select: { id: true, userId: true, eventId: true, type: true },
+  });
+}
+
 /**
- * イベントに申し込み中の人全員に、同じ種類の通知を作る（中止・変更。何人いても1回の INSERT … SELECT）。
+ * イベントに申し込み中の人全員に、同じ種類の通知を作る（中止・変更・お知らせ。何人いても1回の INSERT … SELECT）。
  * タイトルは、作った時点のイベントのタイトルを写す（あとでタイトルが変わっても、通知の文は変えない）
  */
 export async function insertForRegistrants(
   tx: Prisma.TransactionClient,
   eventId: bigint,
-  type: Extract<NotificationType, "EVENT_CANCELED" | "EVENT_UPDATED">,
+  type: Extract<NotificationType, "EVENT_CANCELED" | "EVENT_UPDATED" | "ANNOUNCEMENT">,
   now: Date,
 ): Promise<CreatedNotification[]> {
   const rows = await tx.$queryRaw<{ id: bigint; user_id: bigint; event_id: bigint }[]>`

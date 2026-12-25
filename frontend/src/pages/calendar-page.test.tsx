@@ -11,8 +11,6 @@ import { ToastProvider } from "../components/Toast";
 import { routes } from "../router";
 import { toCalendarEvent } from "../lib/calendar-event";
 
-vi.mock("../api", async () => ({ api: (await import("./../api/real-api")).api }));
-
 configure({ asyncUtilTimeout: 5000 });
 
 const TARO: Me = { id: "1", displayName: "太郎", bio: null, email: "taro@example.com", isOperator: false };

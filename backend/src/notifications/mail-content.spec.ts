@@ -1,6 +1,6 @@
 // メールの件名と本文（docs/テスト設計/02_サービス.md 段階6 ML、docs/機能定義書/06_通知.md 4.3）
 import { describe, expect, it } from "vitest";
-import { mailContent } from "./mail-content.js";
+import { announcementMail, mailContent } from "./mail-content.js";
 
 const ONLINE = {
   id: 12n,
@@ -40,5 +40,21 @@ describe("メールの件名と本文", () => {
     const { text } = mailContent("EVENT_UPDATED", "React 入門", { ...ONLINE, format: "VENUE", venue: "渋谷の会議室", onlineUrl: null }, "http://x");
     expect(text).toContain("会場：渋谷の会議室");
     expect(text).not.toContain("参加用の URL");
+  });
+
+  // ML-04（機能定義書 08 4.2）
+  it("お知らせのメールは、件名にイベントと題、本文にお知らせの本文と詳細の URL を書く", () => {
+    const mail = announcementMail("React 入門", 12n, { title: "持ち物", body: "PC を\nお持ちください" }, "https://app.example.com");
+    expect(mail.subject).toBe("【お知らせ】React 入門：持ち物");
+    expect(mail.text).toContain("PC を\nお持ちください");
+    expect(mail.text).toContain("詳細：https://app.example.com/events/12");
+  });
+
+  // ML-05 件名は1行（題に改行を入れて、メールの見出しを足されないように）
+  it("題やタイトルに改行があっても、件名は1行にする", () => {
+    expect(announcementMail("A", 1n, { title: "x\r\nBcc: a@example.com", body: "b" }, "http://x").subject).toBe(
+      "【お知らせ】A：x Bcc: a@example.com",
+    );
+    expect(mailContent("REMINDER", "A\nB", ONLINE, "http://x").subject).toBe("【明日開催】A B");
   });
 });

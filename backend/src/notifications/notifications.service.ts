@@ -5,7 +5,7 @@ import { APP_ENV } from "../common/env.module.js";
 import type { Env } from "../common/env.js";
 import { decodeCursor, encodeCursor } from "../events/cursor.js";
 import { sha256 } from "../auth/tokens.js";
-import { MAIL_TYPES, type MailType, mailContent } from "./mail-content.js";
+import { type AnnouncementText, announcementMail, MAIL_TYPES, type MailType, mailContent } from "./mail-content.js";
 import { MailService } from "./mail.service.js";
 import { NotificationsGateway } from "./notifications.gateway.js";
 import { type NotificationRow, NotificationsRepository } from "./notifications.repository.js";
@@ -16,7 +16,7 @@ export type NotificationView = {
   id: string;
   type: string;
   event: { id: string; title: string } | null;
-  inquiry: null;
+  inquiry: { id: string; subject: string } | null;
   actor: { id: string; displayName: string } | null;
   read: boolean;
   createdAt: string;
@@ -33,8 +33,8 @@ export function toView(row: NotificationRow): NotificationView {
   return {
     id: String(row.id),
     type: row.type,
-    event: { id: String(row.eventId), title: row.eventTitle },
-    inquiry: null,
+    event: row.eventId !== null ? { id: String(row.eventId), title: row.eventTitle ?? "" } : null,
+    inquiry: row.inquiry ? { id: String(row.inquiry.id), subject: row.inquiry.subject } : null,
     actor: row.actor ? { id: String(row.actor.id), displayName: row.actor.displayName } : null,
     read: row.readAt !== null,
     createdAt: row.createdAt.toISOString(),
@@ -109,8 +109,9 @@ export class NotificationsService {
   /**
    * COMMIT のあとに送る。リアルタイムで送り、メールを送る種類ならメールも送る。
    * どこで失敗しても投げずにログに残す。送れなかったメールの数を返す
+   * @param announcement お知らせの題と本文（ANNOUNCEMENT のメールに書く。通知の行には持たないので、ここで渡す）
    */
-  async deliver(created: CreatedNotification[]): Promise<number> {
+  async deliver(created: CreatedNotification[], announcement?: AnnouncementText): Promise<number> {
     if (created.length === 0) return 0;
     try {
       await this.pushRealtime(created);
@@ -118,7 +119,7 @@ export class NotificationsService {
       this.logger.error(`リアルタイムの通知を送れなかった: ${error instanceof Error ? error.name : "unknown"}`);
     }
     try {
-      return await this.sendMails(created);
+      return await this.sendMails(created, announcement);
     } catch (error) {
       this.logger.error(`メールの準備に失敗した: ${error instanceof Error ? error.name : "unknown"}`);
       return created.filter((n) => MAIL_TYPES.has(n.type)).length;
@@ -134,8 +135,9 @@ export class NotificationsService {
   }
 
   /** メールを1通ずつ送る（Resend の無料枠を超えないため。機能定義書 06 4.3） */
-  private async sendMails(created: CreatedNotification[]): Promise<number> {
-    const mails = created.filter((n) => MAIL_TYPES.has(n.type));
+  private async sendMails(created: CreatedNotification[], announcement?: AnnouncementText): Promise<number> {
+    // メールを送るのは、イベントの通知だけ（問い合わせの返信は、アプリの中の通知だけ。機能定義書 08 2章）
+    const mails = created.flatMap((n) => (MAIL_TYPES.has(n.type) && n.eventId !== null ? [{ ...n, eventId: n.eventId }] : []));
     if (mails.length === 0) return 0;
     const rows = new Map((await this.notifications.findByIds(mails.map((n) => n.id))).map((r) => [r.id, r]));
     const targets = await this.notifications.mailTargets(mails.map((n) => ({ userId: n.userId, eventId: n.eventId })));
@@ -143,11 +145,14 @@ export class NotificationsService {
     for (const n of mails) {
       const target = targets.find((t) => t.userId === n.userId && t.event.id === n.eventId);
       const row = rows.get(n.id);
-      if (!target || !row) {
+      if (!target || !row || (n.type === "ANNOUNCEMENT" && !announcement)) {
         failed += 1;
         continue;
       }
-      const content = mailContent(n.type as MailType, row.eventTitle, target.event, this.env.APP_URL);
+      const title = row.eventTitle ?? target.event.title;
+      const content = announcement
+        ? announcementMail(title, target.event.id, announcement, this.env.APP_URL)
+        : mailContent(n.type as MailType, title, target.event, this.env.APP_URL);
       if (!(await this.mail.send({ ...content, to: target.email, userId: n.userId }))) failed += 1;
     }
     return failed;

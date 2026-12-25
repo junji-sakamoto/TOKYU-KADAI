@@ -8,6 +8,8 @@
   "ignorePatterns": ["src/generated/**"],
   "rules": {
     "typescript/no-explicit-any": "error",
+    // Prisma が集計の結果に付ける名前（数、いちばん大きい値）
+    "no-underscore-dangle": ["warn", { "allow": ["_count", "_max"] }],
     // NestJS のモジュールは、飾り（@Module）だけを付けた中身のないクラスで書く決まり
     "typescript/no-extraneous-class": ["warn", { "allowWithDecorator": true, "allowStaticOnly": true }]
   },

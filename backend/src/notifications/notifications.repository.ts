@@ -12,8 +12,10 @@ export type NotificationRow = {
   id: bigint;
   userId: bigint;
   type: NotificationType;
-  eventId: bigint;
-  eventTitle: string;
+  /** イベントの通知のとき。問い合わせの通知では、下の2つが null で inquiry が入る */
+  eventId: bigint | null;
+  eventTitle: string | null;
+  inquiry: { id: bigint; subject: string } | null;
   readAt: Date | null;
   createdAt: Date;
   actor: { id: bigint; displayName: string } | null;
@@ -40,6 +42,7 @@ const SELECT_ROW = {
   type: true,
   eventId: true,
   eventTitle: true,
+  inquiry: { select: { id: true, subject: true } },
   readAt: true,
   createdAt: true,
   actor: { select: { id: true, displayName: true } },

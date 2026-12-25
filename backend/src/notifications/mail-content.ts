@@ -6,14 +6,23 @@ import type { MailTarget } from "./notifications.repository.js";
 /** メールを送る種類 */
 export type MailType = "REGISTRATION_CONFIRMED" | "EVENT_CANCELED" | "EVENT_UPDATED" | "REMINDER";
 
-export const MAIL_TYPES: ReadonlySet<string> = new Set<MailType>([
+export const MAIL_TYPES: ReadonlySet<string> = new Set<MailType | "ANNOUNCEMENT">([
   "REGISTRATION_CONFIRMED",
   "EVENT_CANCELED",
   "EVENT_UPDATED",
   "REMINDER",
+  "ANNOUNCEMENT",
 ]);
 
 export type MailContent = { subject: string; text: string };
+
+/** 主催者のお知らせの、題と本文 */
+export type AnnouncementText = { title: string; body: string };
+
+const FOOTER = "このメールは、イベント予約管理から自動で送っています。";
+
+/** 件名は1行なので、題に改行が入っていたら空白にする */
+const oneLine = (subject: string) => subject.replace(/[\r\n]+/g, " ");
 
 const LEAD: Record<MailType, string> = {
   REGISTRATION_CONFIRMED: "イベントへの参加が確定しました。",
@@ -43,7 +52,20 @@ export function mailContent(type: MailType, title: string, event: MailTarget["ev
     place,
     `詳細：${appUrl}/events/${String(event.id)}`,
     "",
-    "このメールは、イベント予約管理から自動で送っています。",
+    FOOTER,
   ];
-  return { subject: subjects[type], text: lines.join("\n") };
+  return { subject: oneLine(subjects[type]), text: lines.join("\n") };
+}
+
+/** 主催者のお知らせのメール（機能定義書 08 4.2）。件名にイベントと題、本文にお知らせの本文と詳細の URL を書く */
+export function announcementMail(
+  eventTitle: string,
+  eventId: bigint,
+  announcement: AnnouncementText,
+  appUrl: string,
+): MailContent {
+  return {
+    subject: oneLine(`【お知らせ】${eventTitle}：${announcement.title}`),
+    text: [announcement.body, "", `イベント：${eventTitle}`, `詳細：${appUrl}/events/${String(eventId)}`, "", FOOTER].join("\n"),
+  };
 }

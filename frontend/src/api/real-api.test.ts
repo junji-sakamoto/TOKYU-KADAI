@@ -1,8 +1,7 @@
-// 段階1〜段階6で本物にした呼び出し(docs/テスト設計/04_画面のロジック.md AP-17、18、20〜29)。
+// サーバーの窓口の呼び出し(docs/テスト設計/04_画面のロジック.md AP-12、17、18、21〜36)。
 // fetch をまねにして、どの窓口をどう呼ぶかを確かめる
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./real-api";
-import { ApiError } from "./types";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -17,6 +16,13 @@ function firstCall() {
   const [url, init] = fetchMock.mock.calls[0];
   return { method: init?.method, url, body: init?.body === undefined ? undefined : JSON.parse(String(init.body)) };
 }
+
+// AP-12
+it("health は GET /api/health を呼ぶ", async () => {
+  fetchMock.mockResolvedValue(Response.json({ status: "ok" }));
+  await expect(api.health()).resolves.toEqual({ status: "ok" });
+  expect(firstCall()).toMatchObject({ method: "GET", url: "/api/health" });
+});
 
 describe("ログインの呼び出し", () => {
   // AP-17
@@ -68,7 +74,7 @@ describe("プロフィールの呼び出し", () => {
   });
 });
 
-/** サーバーが返すイベント(段階8の項目はない) */
+/** サーバーが返すイベント */
 const serverEvent = { id: "12", title: "React 入門", onlineUrl: null, isOrganizer: false, status: "PUBLISHED", availability: "OPEN" };
 
 describe("イベントの呼び出し", () => {
@@ -152,27 +158,13 @@ describe("イベントの呼び出し", () => {
     expect([...urls[1].searchParams]).toEqual([["q", "a&b=c"]]);
   });
 
-  // AP-23
-  it("段階8で足す項目を、決まった値で埋める", async () => {
-    fetchMock.mockImplementation(() => Promise.resolve(Response.json(serverEvent)));
-    expect(await api.events.get("12")).toEqual({ ...serverEvent, questionCount: 0, canAnnounce: false, feedback: null });
-    fetchMock.mockImplementation(() => Promise.resolve(Response.json({ items: [serverEvent], nextCursor: "n" })));
-    expect(await api.events.list({})).toEqual({
-      items: [{ ...serverEvent, questionCount: 0, canAnnounce: false, feedback: null }],
-      nextCursor: "n",
-    });
-  });
-
-  it.each([
-    ["主催者で、公開中で、受付中", { isOrganizer: true, status: "PUBLISHED", availability: "OPEN" }, true],
-    ["主催者で、公開中で、開催中", { isOrganizer: true, status: "PUBLISHED", availability: "ONGOING" }, true],
-    ["主催者で、公開中で、終了", { isOrganizer: true, status: "PUBLISHED", availability: "ENDED" }, false],
-    ["主催者で、中止", { isOrganizer: true, status: "CANCELED", availability: "CANCELED" }, false],
-    ["主催者で、下書き", { isOrganizer: true, status: "DRAFT", availability: "OPEN" }, false],
-    ["主催者でない", { isOrganizer: false, status: "PUBLISHED", availability: "OPEN" }, false],
-  ])("お知らせを送れるかは決まりどおりに計算する：%s", async (_label, fields, expected) => {
-    fetchMock.mockImplementation(() => Promise.resolve(Response.json({ ...serverEvent, ...fields })));
-    expect((await api.events.get("12")).canAnnounce).toBe(expected);
+  // AP-23(段階8で書き換え)
+  it("サーバーの返事を、変えずにそのまま返す", async () => {
+    const full = { ...serverEvent, questionCount: 3, canAnnounce: true, feedback: "SENT" };
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json(full)));
+    expect(await api.events.get("12")).toEqual(full);
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json({ items: [full], nextCursor: "n" })));
+    expect(await api.events.list({})).toEqual({ items: [full], nextCursor: "n" });
   });
 });
 
@@ -187,12 +179,12 @@ describe("申し込みの呼び出し(段階4)", () => {
   });
 
   // AP-25
-  it("参加予定は、時期と続きの印を付けて GET し、段階8の項目を埋める", async () => {
+  it("参加予定は、時期と続きの印を付けて GET する", async () => {
     fetchMock.mockImplementation(() => Promise.resolve(Response.json({ items: [serverEvent], nextCursor: "n" })));
     const page = await api.registrations.mine("upcoming");
     expect(firstCall()).toMatchObject({ method: "GET", url: "/api/me/registrations?tab=upcoming" });
     expect(page.nextCursor).toBe("n");
-    expect(page.items[0]).toMatchObject({ id: serverEvent.id, questionCount: 0, feedback: null });
+    expect(page.items[0]).toMatchObject({ id: serverEvent.id });
     fetchMock.mockClear();
     await api.registrations.mine("past", "a+b/c");
     expect(firstCall().url).toBe("/api/me/registrations?tab=past&cursor=a%2Bb%2Fc");
@@ -201,7 +193,7 @@ describe("申し込みの呼び出し(段階4)", () => {
 
 describe("主催者の呼び出し(段階5)", () => {
   // AP-26
-  it("主催するイベントは、タブと続きの印を付けて GET し、段階8の項目を埋め、件数をそのまま返す", async () => {
+  it("主催するイベントは、タブと続きの印を付けて GET し、件数をそのまま返す", async () => {
     const counts = { draft: 1, published: 2, canceled: 0, ended: 3 };
     fetchMock.mockImplementation(() =>
       Promise.resolve(Response.json({ items: [{ ...serverEvent, isOrganizer: true }], nextCursor: null, counts })),
@@ -209,7 +201,6 @@ describe("主催者の呼び出し(段階5)", () => {
     const page = await api.organizer.events("draft");
     expect(firstCall()).toMatchObject({ method: "GET", url: "/api/me/events?tab=draft" });
     expect(page.counts).toEqual(counts);
-    expect(page.items[0]).toMatchObject({ id: "12", questionCount: 0, feedback: null, canAnnounce: true });
     fetchMock.mockClear();
     await api.organizer.events("ended", "a+b/c");
     expect(firstCall().url).toBe("/api/me/events?tab=ended&cursor=a%2Bb%2Fc");
@@ -277,15 +268,37 @@ describe("カレンダーの呼び出し(段階7)", () => {
   });
 });
 
-describe("段階7より後の呼び出し", () => {
-  // AP-20(段階2、段階4、段階5、段階6、段階7で書き換え)
-  it.each([
-    ["質問", () => api.questions.list("1")],
-    ["問い合わせ", () => api.inquiries.mine()],
-  ])("%s は、まだ作っていない扱いのまま。fetch を呼ばない", async (_label, call) => {
-    const error = await call().catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(ApiError);
-    expect((error as ApiError).code).toBe("NOT_IMPLEMENTED");
-    expect(fetchMock).not.toHaveBeenCalled();
+describe("やり取りの呼び出し(段階8)", () => {
+  // AP-32〜AP-35
+  it.each<[string, () => Promise<unknown>, string, unknown?]>([
+    ["質問の一覧", () => api.questions.list("12", "a+b"), "GET /api/events/12/questions?cursor=a%2Bb"],
+    ["質問する", () => api.questions.ask("12", "質問"), "POST /api/events/12/questions", { body: "質問" }],
+    ["答える", () => api.questions.answer("3", "答え"), "PUT /api/questions/3/answer", { answer: "答え" }],
+    ["質問を消す", () => api.questions.remove("3"), "DELETE /api/questions/3"],
+    ["お知らせを送る", () => api.announcements.send("12", { title: "題", body: "本文" }), "POST /api/events/12/announcements", { title: "題", body: "本文" }],
+    ["自分の問い合わせ", () => api.inquiries.mine("n"), "GET /api/me/inquiries?cursor=n"],
+    ["問い合わせる", () => api.inquiries.create({ category: "BUG", subject: "題", body: "本文" }), "POST /api/inquiries", { category: "BUG", subject: "題", body: "本文" }],
+    ["問い合わせの詳細", () => api.inquiries.get("5"), "GET /api/inquiries/5"],
+    ["返信する", () => api.inquiries.reply("5", "返信"), "POST /api/inquiries/5/replies", { body: "返信" }],
+    ["運営者の一覧", () => api.operator.inquiries("CLOSED", "n"), "GET /api/operator/inquiries?status=CLOSED&cursor=n"],
+    ["状態を変える", () => api.operator.setStatus("5", "CLOSED"), "PATCH /api/operator/inquiries/5", { status: "CLOSED" }],
+    ["アンケートの結果", () => api.feedback.summary("12", "n"), "GET /api/me/events/12/feedback?cursor=n"],
+  ])("%s", async (_label, call, expected, body) => {
+    await call();
+    const sent = firstCall();
+    expect(`${sent.method} ${String(sent.url)}`).toBe(expected);
+    expect(sent.body).toEqual(body);
+  });
+
+  // AP-36
+  it("お知らせの一覧は、中身の配列だけを返す", async () => {
+    fetchMock.mockResolvedValue(Response.json({ items: [{ id: "1" }] }));
+    await expect(api.announcements.list("12")).resolves.toEqual([{ id: "1" }]);
+  });
+
+  it("アンケートは、本文のない 201 でも成功にする", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 201 }));
+    await expect(api.feedback.send("12", { rating: 4, comment: "" })).resolves.toBeUndefined();
+    expect(firstCall()).toEqual({ method: "POST", url: "/api/events/12/feedback", body: { rating: 4, comment: "" } });
   });
 });

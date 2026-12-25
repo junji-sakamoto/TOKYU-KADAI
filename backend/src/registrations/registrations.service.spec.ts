@@ -37,6 +37,7 @@ function row(overrides: Partial<EventRow> = {}): EventRow {
     organizer: { id: ORGANIZER, displayName: "主催者" },
     category: { id: 1, slug: "programming", name: "プログラミング", sortOrder: 1 },
     tags: [],
+    _count: { questions: 0 },
     ...overrides,
   };
 }

@@ -10,8 +10,6 @@ import type { Me } from "../api/types";
 import { ToastProvider } from "../components/Toast";
 import { routes } from "../router";
 
-vi.mock("../api", async () => ({ api: (await import("./../api/real-api")).api }));
-
 configure({ asyncUtilTimeout: 5000 });
 
 const TARO: Me = { id: "1", displayName: "太郎", bio: null, email: "taro@example.com", isOperator: false };

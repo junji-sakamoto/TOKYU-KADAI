@@ -48,10 +48,6 @@ jobs:
       - name: "frontend: 書き方、型、テスト、組み立て"
         run: npm run lint && npm run typecheck && npm test && npm run build
         working-directory: frontend
-      # 本物の形（VITE_API_MODE=real）で組み立てた画面に、ダミーのデータが入っていないか
-      - name: "frontend: 本物の形の出力の確かめ"
-        run: npm run check:real-build
-        working-directory: frontend
 
       # 本物のブラウザで、画面からサーバー・データベースまでを通して確かめる
       - name: "E2E"

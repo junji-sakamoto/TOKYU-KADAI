@@ -1,12 +1,12 @@
 // E2E の前の準備と、終わったあとの片付け(docs/テスト設計/06_E2E.md)。
 // 1. 使い捨ての PostgreSQL を Docker で立ち上げる(ふだん使う docker-compose.yml のデータベースには触らない)
 // 2. 本番と同じ手順(prisma migrate deploy)で表を作る
-// 3. 画面を本物の形(VITE_API_MODE=real)で dist-e2e に組み立て、サーバーも組み立てる
+// 3. 画面を dist-e2e に組み立て、サーバーも組み立てる
 // 4. サーバーを起動し、組み立てた画面を配らせる。動くようになるまで待つ
 import { type ChildProcess, execFileSync, execSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
-import { E2E_ACCESS_TOKEN_TTL_SECONDS, E2E_BASE_URL, E2E_INVITE_CODE, E2E_PORT } from "./support/constants.ts";
+import { E2E_ACCESS_TOKEN_TTL_SECONDS, E2E_BASE_URL, E2E_INVITE_CODE, E2E_OPERATOR_EMAIL, E2E_PORT } from "./support/constants.ts";
 
 /** 手元の docker-compose.yml と同じ版(docs/技術スタック.md 7.1) */
 const POSTGRES_IMAGE = "postgres:17.12-alpine";
@@ -25,6 +25,9 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     .withPassword("e2e-password")
     .withEnvironment({ TZ: "UTC", PGTZ: "UTC" })
     .start();
+
+  // テストから日時を書き換えられるように、入れ物の番号を渡す(support/database.ts)
+  process.env.E2E_DATABASE_CONTAINER = container.getId();
 
   let server: ChildProcess | undefined;
   const teardown = async () => {
@@ -45,6 +48,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       JWT_SECRET: "e2e-jwt-secret-0123456789abcdefghijkl",
       // 画面はこのサーバーから配るので、送り元はこのサーバーの番地
       ALLOWED_ORIGINS: E2E_BASE_URL,
+      OPERATOR_EMAILS: E2E_OPERATOR_EMAIL,
       COOKIE_SECURE: "false",
       ACCESS_TOKEN_TTL_SECONDS: String(E2E_ACCESS_TOKEN_TTL_SECONDS),
       // テストごとに登録するので、回数の制限にかからないよう大きくする(制限そのものは窓口のテストで確かめる)
@@ -59,7 +63,6 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     });
     execFileSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--outDir", OUT_DIR, "--emptyOutDir"], {
       cwd: FRONTEND_DIR,
-      env: { ...process.env, VITE_API_MODE: "real" },
       stdio: "inherit",
     });
     // npm は Windows ではそのままでは呼べないので、シェルを通す

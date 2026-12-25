@@ -1,10 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../api";
 import { useEvent } from "../api/queries";
-import { ApiError, errorMessage, type FeedbackSummary, type Participant } from "../api/types";
+import { ApiError, errorMessage, type Participant } from "../api/types";
 import { BackLink } from "../components/BackLink";
+import { InfiniteList } from "../components/InfiniteList";
 import { QueryPending } from "../components/QueryPending";
 import { Tooltip as ButtonTip } from "../components/Tooltip";
 import { HINT } from "../lib/button-hints";
@@ -18,7 +19,6 @@ export default function EventStatsPage() {
   const event = useEvent(id);
   const participants = useQuery({ queryKey: ["organizer", "participants", id], queryFn: () => api.organizer.participants(id) });
   const stats = useQuery({ queryKey: ["organizer", "stats", id], queryFn: () => api.organizer.stats(id) });
-  const feedback = useQuery({ queryKey: ["organizer", "feedback", id], queryFn: () => api.feedback.summary(id) });
   const toast = useToast();
 
   const error = event.error ?? participants.error ?? stats.error;
@@ -143,20 +143,30 @@ export default function EventStatsPage() {
         )}
       </section>
 
-      {e.availability === "ENDED" && feedback.data && <FeedbackSection summary={feedback.data} />}
+      {e.availability === "ENDED" && <FeedbackSection eventId={id} />}
     </main>
   );
 }
 
-/** アンケートの欄(画面設計 16.5)。誰が書いたかは出さない */
-function FeedbackSection({ summary: f }: { summary: FeedbackSummary }) {
-  const bars = (["5", "4", "3", "2", "1"] as const).map((k) => ({ star: k, count: f.distribution[k] }));
+/** アンケートの欄(画面設計 16.5)。終わったイベントだけで読む。誰が書いたかは出さない */
+function FeedbackSection({ eventId }: { eventId: string }) {
+  const query = useInfiniteQuery({
+    queryKey: ["organizer", "feedback", eventId],
+    queryFn: ({ pageParam }) => api.feedback.summary(eventId, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+  // 件数、平均、星ごとの数は、どのページにも同じものが入る
+  const f = query.data?.pages[0];
+  const bars = (["5", "4", "3", "2", "1"] as const).map((k) => ({ star: k, count: f?.distribution[k] ?? 0 }));
   return (
     <section aria-labelledby="feedback" className="card mt-4 p-4">
       <h2 id="feedback" className="font-bold">
         アンケート
       </h2>
-      {f.count === 0 ? (
+      {!f ? (
+        <QueryPending query={query} />
+      ) : f.count === 0 ? (
         <p className="mt-3 text-sm text-slate-600">まだアンケートの回答はありません</p>
       ) : (
         <>
@@ -195,19 +205,23 @@ function FeedbackSection({ summary: f }: { summary: FeedbackSummary }) {
             </table>
           </details>
           <h3 className="mt-4 font-bold">感想</h3>
-          <ul className="mt-2 space-y-2">
-            {f.items
-              .filter((c) => c.comment)
-              .map((c) => (
-                <li key={c.id} className="rounded border border-slate-200 p-2 text-sm">
-                  <span className="text-amber-600" aria-label={`星 ${c.rating}`}>
+          <div className="mt-2">
+            <InfiniteList
+              query={query}
+              endText=""
+              empty={<p className="text-sm text-slate-600">感想はまだありません</p>}
+              render={(c) => (
+                <div className="rounded border border-slate-200 p-2 text-sm">
+                  <span className="sr-only">星 {c.rating}</span>
+                  <span aria-hidden="true" className="text-amber-600">
                     {"★".repeat(c.rating)}
                   </span>
                   <span className="ml-2 text-xs text-slate-500">{formatShort(c.createdAt)}</span>
                   <p className="mt-1 whitespace-pre-wrap break-words">{c.comment}</p>
-                </li>
-              ))}
-          </ul>
+                </div>
+              )}
+            />
+          </div>
         </>
       )}
     </section>
