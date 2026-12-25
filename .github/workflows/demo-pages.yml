@@ -1,0 +1,49 @@
+# 機能の紹介の動画（docs/demo/ の MP4）を、GitHub Pages に載せる（CR-013）。仕組みと設定のしかたは docs/自動チェック.md
+# - リポジトリに置いた MP4 は、GitHub の画面では再生できず、ダウンロードになる。ここに載せると、リンクを押すとブラウザで再生される
+# - 載せるのは動画だけ。アプリも文書も載せない
+name: Demo Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/demo/**
+      - .github/workflows/demo-pages.yml
+  # 手で動かす（Actions の画面の「Run workflow」）
+  workflow_dispatch:
+
+permissions: {}
+
+# 載せている途中で次が来ても止めず、終わってから載せる
+concurrency:
+  group: demo-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # 手で動かしたときも、main のものだけを載せる
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: 動画だけを集める
+        run: |
+          mkdir _site
+          cp docs/demo/*.mp4 _site/
+          ls -l _site
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v5

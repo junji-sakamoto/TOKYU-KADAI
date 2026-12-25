@@ -5,7 +5,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 import { setSessionExpiredHandler } from "./api/http";
-import { ME_KEY } from "./auth/use-me";
+import { expireSession } from "./auth/expire-session";
 import { ToastProvider } from "./components/Toast";
 import "./index.css";
 import { routes } from "./router";
@@ -16,11 +16,7 @@ const queryClient = new QueryClient({
   },
 });
 
-// ログインの出し直しに失敗したら(ログインが切れたら)、覚えていた中身を消す。ログインの画面に移る(機能定義書 01 4.2)
-setSessionExpiredHandler(() => {
-  queryClient.clear();
-  queryClient.setQueryData(ME_KEY, null);
-});
+setSessionExpiredHandler(() => expireSession(queryClient));
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

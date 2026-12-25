@@ -20,7 +20,7 @@ async function organizerWithEvent(browser: Browser, title: string, capacity: num
   const page = await newPage(browser);
   await signedUp(page, { displayName: "主催者" });
   const startsAt = new Date(`${jstDate(days)}T01:00:00.000Z`);
-  // ログインの期限(E2E では3秒)が切れないよう、登録の直後に作る
+  // ログインの期限(E2E では15秒)が切れないよう、登録の直後に作る
   const response = await page.request.post("/api/events", {
     headers: { Origin: E2E_BASE_URL },
     data: {
@@ -40,7 +40,7 @@ async function organizerWithEvent(browser: Browser, title: string, capacity: num
   });
   expect(response.status()).toBe(201);
   // 主催者の画面は、使うまで空のページに移しておく(段階6)。開いたままだと、申し込みの通知が届いたときに裏で一覧を読み直し、
-  // ログインの期限(E2E では3秒)が切れていれば延ばす頼みを出す。その途中でテストが画面を移すと、頼みが切れて
+  // ログインの期限(E2E では15秒)が切れていれば延ばす頼みを出す。その途中でテストが画面を移すと、頼みが切れて
   // 延ばすための鍵(1回しか使えない)だけが使われ、ログインが切れてしまうため
   await page.goto("about:blank");
   return { page, id: String((await response.json()).id) };
@@ -127,6 +127,8 @@ test("申し込んだイベントが中止になると、参加予定に「中�
   await page.goto(`/events/${organizer.id}`);
   await confirm(page, "申し込む", "申し込む");
   await expect(toast(page, "参加が確定しました")).toBeVisible();
+  // 開いたままだと、中止の通知で裏の読み直しが始まり、ログインの期限を延ばす途中で画面を移すことがある(organizerWithEvent と同じ理由)
+  await page.goto("about:blank");
 
   await organizer.page.goto(`/events/${organizer.id}`);
   await confirm(organizer.page, "中止する", "中止する");

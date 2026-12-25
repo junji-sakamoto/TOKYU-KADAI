@@ -10,7 +10,7 @@ export function collectErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on("console", (message) => {
     if (message.type() !== "error") return;
-    // 窓口の 401 は数えない。ログインする前の /api/auth/me と、ログインの期限(E2E では3秒)が切れたときに返り、
+    // 窓口の 401 は数えない。ログインする前の /api/auth/me と、ログインの期限(E2E では15秒)が切れたときに返り、
     // 画面は自動で期限を延ばして(/api/auth/refresh)読み直す。延ばせなければログインの画面に移るので、テストの確かめで気づける
     if (message.location().url.includes("/api/") && message.text().includes("401")) return;
     // リアルタイム通信の 400 も数えない。期限が切れたトークンでつなごうとして断られると、接続を閉じる知らせと、

@@ -21,13 +21,15 @@ jobs:
   remind:
     if: vars.REMINDER_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       - name: リマインダーの窓口を呼ぶ
         env:
           REMINDER_URL: ${{ secrets.REMINDER_URL }}
           REMINDER_SECRET: ${{ secrets.REMINDER_SECRET }}
         # Render の無料プランは止まっていることがあり、起きるまで約1分かかるので、120秒まで待つ。
+        # 起きる途中では 502 などをすぐに返すことがあるので（2026-12-25 に起きた）、20秒おきに、合わせて200秒まで呼び直す。
+        # 窓口は二度送らない作りなので、呼び直してよい。401（合言葉の間違い）などは、呼び直さずに失敗にする
         # 合言葉はログに出さない（GitHub が Secrets の値を *** に置き換える）
         run: |
           if [ -z "$REMINDER_URL" ] || [ -z "$REMINDER_SECRET" ]; then
@@ -35,6 +37,7 @@ jobs:
             exit 1
           fi
           curl --fail-with-body --silent --show-error --max-time 120 \
+            --retry 9 --retry-delay 20 --retry-max-time 200 \
             -X POST "${REMINDER_URL%/}/api/internal/reminders" \
             -H "Authorization: Bearer ${REMINDER_SECRET}"
           echo

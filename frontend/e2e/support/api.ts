@@ -31,7 +31,7 @@ export async function apiFor(email: string): Promise<APIRequestContext> {
   return api;
 }
 
-/** 窓口を呼ぶ。ログインの期限(E2E では3秒)が切れていてもよいように、先にログインを延ばす */
+/** 窓口を呼ぶ。ログインの期限(E2E では15秒)が切れていてもよいように、先にログインを延ばす */
 export async function call(api: APIRequestContext, method: "post" | "delete", path: string, data?: object) {
   expect((await api.post("/api/auth/refresh")).status()).toBe(204);
   const response = await api[method](path, { data });
@@ -43,7 +43,7 @@ export async function call(api: APIRequestContext, method: "post" | "delete", pa
 export async function account(page: Page, displayName: string) {
   const { email } = await signedUp(page, { displayName });
   // 画面は、使うまで空のページに移しておく(段階6)。開いたままだと、通知が届いたときに裏で読み直し、ログインの期限
-  // (E2E では3秒)が切れていれば延ばす頼みを出す。その途中でテストが画面を移すと、頼みが切れて延ばすための鍵
+  // (E2E では15秒)が切れていれば延ばす頼みを出す。その途中でテストが画面を移すと、頼みが切れて延ばすための鍵
   // (1回しか使えない)だけが使われ、ログインが切れてしまうため。使うときは、テストが開きたい画面へ移る
   await page.goto("about:blank");
   return { email, api: await apiFor(email) };

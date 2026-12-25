@@ -30,7 +30,17 @@ export const HINT = {
   filters: "カテゴリ、開催形式、日付、空きありで絞り込む欄を開きます",
   sort: "一覧の並び順を変えます",
   inquiryStatus: "対応の状態を変えます。完了にすると、どちらも返信できなくなります",
+  calendarAll: "公開中のイベントを、すべて出します",
+  calendarMine: "自分が申し込んだものと、主催するものだけを出します",
+  calendarMonth: "1か月分を表で見ます",
+  calendarWeek: "1週間分を時間ごとに見ます。今月からは、今日の週が出ます",
 } as const;
+
+/** カレンダーの「前」「次」「今日」。月の表示か週の表示かで文が変わる(CR-012) */
+export const calendarMoveHint = (view: "month" | "week") => {
+  const unit = view === "week" ? "週" : "月";
+  return { prev: `前の${unit}へ移ります`, next: `次の${unit}へ移ります`, today: `今日を含む${unit}に戻ります` };
+};
 
 /** 押せないボタンは、説明のあとに押せない理由も出す */
 export function withReason(hint: string, reason: string | null | undefined): string {
