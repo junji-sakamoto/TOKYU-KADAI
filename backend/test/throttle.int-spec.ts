@@ -15,9 +15,9 @@ afterEach(async () => {
   await t.app.close();
 });
 
-function login(ip?: string) {
+function login(headers: Record<string, string> = {}) {
   const req = request(t.server).post("/api/auth/login").set("Origin", TEST_ORIGIN);
-  return (ip ? req.set("X-Forwarded-For", ip) : req).send({ email: "nobody@example.com", password: "wrong1234" });
+  return req.set(headers).send({ email: "nobody@example.com", password: "wrong1234" });
 }
 
 describe("回数の制限", () => {
@@ -43,12 +43,31 @@ describe("回数の制限", () => {
   });
 
   // RL-03
-  it("数えるのは、取り次ぎの先の本当の IP アドレスごと", async () => {
+  it("本番では、Cloudflare が知らせる利用者の IP アドレスごとに数える", async () => {
+    await t.app.close();
+    t = await createTestApp({ env: { THROTTLE_LOGIN_LIMIT: 10, NODE_ENV: "production" } });
     for (let i = 0; i < 10; i++) {
-      expect((await login("203.0.113.1")).status).toBe(401);
-      expect((await login("203.0.113.2")).status).toBe(401);
+      expect((await login({ "CF-Connecting-IP": "203.0.113.1" })).status).toBe(401);
+      expect((await login({ "CF-Connecting-IP": "203.0.113.2" })).status).toBe(401);
     }
-    expect((await login("203.0.113.1")).status).toBe(429);
+    expect((await login({ "CF-Connecting-IP": "203.0.113.1" })).status).toBe(429);
+    expect((await login({ "CF-Connecting-IP": "203.0.113.3" })).status).toBe(401);
+  });
+
+  // RL-08
+  it("本番で X-Forwarded-For を毎回変えても、制限を避けられない", async () => {
+    await t.app.close();
+    t = await createTestApp({ env: { THROTTLE_LOGIN_LIMIT: 10, NODE_ENV: "production" } });
+    const spoofed = (i: number) => login({ "CF-Connecting-IP": "203.0.113.1", "X-Forwarded-For": `198.51.100.${i}` });
+    for (let i = 0; i < 10; i++) expect((await spoofed(i)).status).toBe(401);
+    expect((await spoofed(10)).status).toBe(429);
+  });
+
+  // RL-09
+  it("本番でなければ、送られてきた見出しは信じない", async () => {
+    const spoofed = (i: number) => login({ "CF-Connecting-IP": `203.0.113.${i}`, "X-Forwarded-For": `198.51.100.${i}` });
+    for (let i = 0; i < 10; i++) expect((await spoofed(i)).status).toBe(401);
+    expect((await spoofed(10)).status).toBe(429);
   });
 
   it("ログインと新規登録は、別々に数える", async () => {

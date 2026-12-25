@@ -25,6 +25,9 @@ const envSchema = z.object({
       const message = findUrlMistake(value);
       if (message) context.addIssue({ code: "custom", message });
     }),
+  // データベースが本物かを確かめる証明書の場所。backend フォルダからの相対パスでもよい。
+  // パソコンの外のデータベースには、これがないとつながない（database-connection.ts）
+  DATABASE_CA_FILE: z.string().optional(),
   // 待ち受ける範囲。手元は自分のパソコンからだけ。公開先（Render）では 0.0.0.0（外からも受ける）
   HOST: z.string().min(1, "空にしないでください").default("127.0.0.1"),
   // 待ち受ける番地（docs/技術スタック.md 5章）
@@ -124,9 +127,12 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
   return parseWith(envSchema, source);
 }
 
-const databaseEnvSchema = z.object({ DATABASE_URL: envSchema.shape.DATABASE_URL });
+const databaseEnvSchema = z.object({
+  DATABASE_URL: envSchema.shape.DATABASE_URL,
+  DATABASE_CA_FILE: envSchema.shape.DATABASE_CA_FILE,
+});
 
-/** データベースの接続先だけを確かめる（PrismaService が使う。ほかの値がなくても、表を作る・テストで読み書きするのに使える） */
+/** データベースの接続先だけを確かめる（database-connection.ts が使う。ほかの値がなくても、表を作る・テストで読み書きするのに使える） */
 export function parseDatabaseEnv(source: Record<string, string | undefined>): z.infer<typeof databaseEnvSchema> {
   return parseWith(databaseEnvSchema, source);
 }
