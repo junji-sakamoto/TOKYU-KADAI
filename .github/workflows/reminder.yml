@@ -21,23 +21,45 @@ jobs:
   remind:
     if: vars.REMINDER_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    timeout-minutes: 9
     steps:
+      # Render の無料プランは、15分使われないと眠る。眠ったまま窓口を呼ぶと、起きずに 502 が返り続けることがあった
+      # （2026-12-25、12-26 の定時実行）。先に、動いているかを返す窓口（GET）を呼び、起きるのを待つ。
+      # ログには、返事の番号、かかった時間、Render の目印だけを出す（URL と、長いエラーのページは出さない）
+      - name: アプリを起こす
+        env:
+          REMINDER_URL: ${{ secrets.REMINDER_URL }}
+        run: |
+          if [ -z "$REMINDER_URL" ]; then
+            echo "::error::Secrets の REMINDER_URL を設定してください"
+            exit 1
+          fi
+          limit=180
+          while true; do
+            result=$(curl --silent --output /dev/null --max-time 90 \
+              --write-out '%{http_code} %{time_total}s %header{x-render-routing}' \
+              "${REMINDER_URL%/}/api/health") || true
+            echo "開始から ${SECONDS}秒：${result}"
+            case "$result" in "200 "*) exit 0 ;; esac
+            if [ "$SECONDS" -ge "$limit" ]; then
+              echo "::error::アプリが起きませんでした（Render を止めているか、眠ったままです）"
+              exit 1
+            fi
+            sleep 10
+          done
       - name: リマインダーの窓口を呼ぶ
         env:
           REMINDER_URL: ${{ secrets.REMINDER_URL }}
           REMINDER_SECRET: ${{ secrets.REMINDER_SECRET }}
-        # Render の無料プランは止まっていることがあり、起きるまで約1分かかるので、120秒まで待つ。
-        # 起きる途中では 502 などをすぐに返すことがあるので（2026-12-25 に起きた）、20秒おきに、合わせて200秒まで呼び直す。
-        # 窓口は二度送らない作りなので、呼び直してよい。401（合言葉の間違い）などは、呼び直さずに失敗にする
+        # 窓口は二度送らない作りなので、502 などの一時的な失敗は呼び直してよい。401（合言葉の間違い）などは、呼び直さずに失敗にする
         # 合言葉はログに出さない（GitHub が Secrets の値を *** に置き換える）
         run: |
-          if [ -z "$REMINDER_URL" ] || [ -z "$REMINDER_SECRET" ]; then
-            echo "::error::Secrets の REMINDER_URL と REMINDER_SECRET を設定してください"
+          if [ -z "$REMINDER_SECRET" ]; then
+            echo "::error::Secrets の REMINDER_SECRET を設定してください"
             exit 1
           fi
-          curl --fail-with-body --silent --show-error --max-time 120 \
-            --retry 9 --retry-delay 20 --retry-max-time 200 \
+          curl --fail --silent --show-error --max-time 60 \
+            --retry 3 --retry-delay 10 --retry-max-time 60 \
             -X POST "${REMINDER_URL%/}/api/internal/reminders" \
             -H "Authorization: Bearer ${REMINDER_SECRET}"
           echo
