@@ -1,7 +1,7 @@
 // カレンダーの画面(docs/テスト設計/05_画面の部品.md 段階7 UI-40〜UI-44、受け入れ条件 AC-7)。
 // 画面は本物と同じ道順(router.tsx)で動かし、サーバーの呼び出し(api)だけをまねにする
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { configure, render, screen, waitFor } from "@testing-library/react";
+import { configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -152,5 +152,133 @@ describe("カレンダーの画面", () => {
     vi.spyOn(api, "calendar").mockResolvedValue({ items: [item()], truncated: true });
     open("/calendar?date=2027-01-01");
     expect(await screen.findByRole("alert")).toHaveTextContent("表示しきれないイベントがあります。週の表示か、探す画面をお使いください");
+  });
+
+  // UI-68(CR-011)。2027年3月17日(水)を今日とする。今日の週は 3/14〜3/20
+  describe("「週」を押したときに出す週", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-03-17T03:00:00.000Z") });
+      vi.spyOn(api, "calendar").mockResolvedValue({ items: [], truncated: false });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const press = async (role: "button" | "tab", name: string) => userEvent.click(await screen.findByRole(role, { name }));
+    const urlDate = (router: ReturnType<typeof open>, date: string, view: string | null) =>
+      waitFor(() => {
+        const query = new URLSearchParams(router.state.location.search);
+        expect([query.get("view"), query.get("date")]).toEqual([view, date]);
+      });
+
+    it("開いてすぐ押すと、今日の週を出す", async () => {
+      const router = open("/calendar");
+      await urlDate(router, "2027-03-01", null);
+      await press("tab", "週");
+      await urlDate(router, "2027-03-14", "week");
+    });
+
+    it("今月の URL から開き直したあとでも、今日の週を出す", async () => {
+      const router = open("/calendar?date=2027-03-01");
+      await press("tab", "週");
+      await urlDate(router, "2027-03-14", "week");
+    });
+
+    it("「自分の予定」に切り替えたあとでも、今日の週を出す", async () => {
+      const router = open("/calendar");
+      await urlDate(router, "2027-03-01", null);
+      await press("button", "自分の予定");
+      await waitFor(() => expect(router.state.location.search).toContain("scope=mine"));
+      await press("tab", "週");
+      await urlDate(router, "2027-03-14", "week");
+    });
+
+    it("次の月へ移って戻ったあとでも、今日の週を出す", async () => {
+      const router = open("/calendar");
+      await press("button", "次");
+      await urlDate(router, "2027-04-01", null);
+      await press("button", "前");
+      await urlDate(router, "2027-03-01", null);
+      await press("tab", "週");
+      await urlDate(router, "2027-03-14", "week");
+    });
+
+    it("ほかの月を見ているときは、その月の最初の週を出す", async () => {
+      const router = open("/calendar");
+      await press("button", "次");
+      await urlDate(router, "2027-04-01", null);
+      await press("tab", "週");
+      await urlDate(router, "2027-03-28", "week");
+    });
+
+    it("もう週の表示なら、「週」を押しても、見ている週のまま", async () => {
+      const router = open("/calendar?view=week&date=2027-03-07");
+      await urlDate(router, "2027-03-07", "week");
+      await press("tab", "週");
+      await wait(100);
+      await urlDate(router, "2027-03-07", "week");
+    });
+  });
+
+  // UI-69(CR-012)。FullCalendar が描くボタンの説明。文は画面設計 4.1
+  describe("ボタンの説明", () => {
+    beforeEach(() => {
+      vi.spyOn(api, "calendar").mockResolvedValue({ items: [], truncated: false });
+    });
+    const button = (name: string) => screen.findByRole("button", { name });
+
+    it("マウスを当てると出て、別のボタンに移ると替わり、離れると消える", async () => {
+      const user = userEvent.setup();
+      open("/calendar?date=2027-01-01");
+      await user.hover(await button("前"));
+      expect(screen.getByRole("tooltip")).toHaveTextContent("前の月へ移ります");
+      await user.hover(await button("次"));
+      expect(screen.getByRole("tooltip")).toHaveTextContent("次の月へ移ります");
+      await user.hover(screen.getByRole("tab", { name: "週" }));
+      expect(screen.getByRole("tooltip")).toHaveTextContent("1週間分を時間ごとに見ます。今月からは、今日の週が出ます");
+      await user.hover(screen.getByRole("heading", { level: 1 }));
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      await user.hover(await button("自分の予定"));
+      expect(screen.getByRole("tooltip")).toHaveTextContent("自分が申し込んだものと、主催するものだけを出します");
+    });
+
+    it("週の表示では「週」の文になり、読み上げソフトにも伝わる", async () => {
+      open("/calendar?view=week&date=2027-01-10");
+      expect(await button("前")).toHaveAccessibleDescription("前の週へ移ります");
+      expect(await button("次")).toHaveAccessibleDescription("次の週へ移ります");
+      expect(await button("今日")).toHaveAccessibleDescription("今日を含む週に戻ります");
+      expect(screen.getByRole("tab", { name: "月" })).toHaveAccessibleDescription("1か月分を表で見ます");
+    });
+
+    it("キーボードで選ぶと出て、Esc で消える", async () => {
+      open("/calendar?date=2027-01-01");
+      await button("前");
+      (await button("自分の予定")).focus();
+      await userEvent.tab();
+      expect(await button("前")).toHaveFocus();
+      expect(screen.getByRole("tooltip")).toHaveTextContent("前の月へ移ります");
+      await userEvent.keyboard("{Escape}");
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      expect(await button("前")).toHaveFocus();
+    });
+
+    it("押せない「今日」でも、当てると理由と一緒に出る", async () => {
+      open("/calendar");
+      const today = await button("今日");
+      await waitFor(() => expect(today).toHaveAccessibleDescription("今日を含む月に戻ります（いま表示しています）"));
+      expect(today).toBeDisabled();
+      expect(today).toHaveClass("pointer-events-none");
+      // 押せないボタンの上の動きは、外側の部品に届く。場所で見分ける
+      vi.spyOn(today, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 50, 40, 30));
+      fireEvent.pointerMove(today.parentElement!, { pointerType: "mouse", clientX: 110, clientY: 60 });
+      expect(screen.getByRole("tooltip")).toHaveTextContent("今日を含む月に戻ります（いま表示しています）");
+      fireEvent.pointerMove(today.parentElement!, { pointerType: "mouse", clientX: 300, clientY: 60 });
+      expect(screen.queryByRole("tooltip")).toBeNull();
+    });
+
+    it("指で触れたとき(スマートフォン)は出さない", async () => {
+      open("/calendar?date=2027-01-01");
+      await userEvent.pointer({ keys: "[TouchA]", target: await button("次") });
+      expect(screen.queryByRole("tooltip")).toBeNull();
+    });
   });
 });

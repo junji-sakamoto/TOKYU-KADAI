@@ -15,7 +15,8 @@
     "typecheck": "tsc -b",
     "test": "node scripts/test.mjs run",
     "test:tz": "node scripts/test.mjs run --env TZ=America/Los_Angeles",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "demo:record": "node demo/record.ts"
   },
   "dependencies": {
     "@date-fns/tz": "1.5.0",

@@ -61,7 +61,8 @@ test("ログインしていなければ S-1 に移り、ログインすると開
 test("アクセストークンの期限が切れても、操作を続けるとログインが続く", async ({ page }) => {
   const { displayName } = await signedUp(page, { displayName: "期限四郎" });
 
-  // 期限(E2E では数秒)が過ぎるまで待つ
+  // 期限(E2E では15秒)が過ぎるまで待つ。待つ分、上限(ふだん30秒)を延ばす
+  test.setTimeout(60_000);
   await page.waitForTimeout((E2E_ACCESS_TOKEN_TTL_SECONDS + 1) * 1000);
 
   const refreshed = page.waitForResponse((r) => r.url().endsWith("/api/auth/refresh") && r.status() === 204);

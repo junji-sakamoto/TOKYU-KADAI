@@ -98,7 +98,7 @@ test("通信が切れていたあいだの通知も、つなぎ直したあと�
   await page.waitForTimeout(2_000);
   await expect(bell(page, 0)).toBeVisible();
 
-  // つなぎ直す(ログインの期限(E2E では3秒)が切れていれば、出し直してからつなぐ)
+  // つなぎ直す(ログインの期限(E2E では15秒)が切れていれば、出し直してからつなぐ)
   cut = false;
   await expect(bell(page, 1)).toBeVisible({ timeout: 15_000 });
   await bell(page, 1).click();

@@ -56,6 +56,13 @@ test("月と週を切り替え、前・次・今日で移れる。イベント�
   const [y, m] = jstDate(0).split("-").map(Number);
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(`${y}年${m}月`);
 
+  // ボタンにマウスを当てると説明が出る。今日を表示しているので「今日」は押せないが、説明は出る(CR-012)
+  const today = await page.getByRole("button", { name: "今日", exact: true }).boundingBox();
+  await page.mouse.move(today!.x + today!.width / 2, today!.y + today!.height / 2);
+  await expect(page.getByRole("tooltip")).toHaveText("今日を含む月に戻ります（いま表示しています）");
+  await page.getByRole("button", { name: "前", exact: true }).hover();
+  await expect(page.getByRole("tooltip")).toHaveText("前の月へ移ります");
+
   // 次・前・今日
   await page.getByRole("button", { name: "次", exact: true }).click();
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(m === 12 ? `${y + 1}年1月` : `${y}年${m + 1}月`);
@@ -64,6 +71,10 @@ test("月と週を切り替え、前・次・今日で移れる。イベント�
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(m === 1 ? `${y - 1}年12月` : `${y}年${m - 1}月`);
   await page.getByRole("button", { name: "今日", exact: true }).click();
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(`${y}年${m}月`);
+
+  // ほかの月から今月に戻ったあとに「週」を押すと、今日の週が出る(CR-011)
+  await page.getByRole("tab", { name: "週" }).click();
+  await expect(page.locator(`[data-date="${jstDate(0)}"]`).first()).toBeVisible();
 
   // イベントの日を開き、週に切り替える。表示と日付は URL に残る
   await page.goto(`/calendar?date=${day}`);
