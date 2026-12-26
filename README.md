@@ -25,7 +25,7 @@
 
 ## 機能の紹介（動画と GIF）
 
-機能ごとに1本ずつ、短い動画にしました。見たい機能の名前を押すと、その動画に移ります。動画はこのページの中で動き、テロップはいちばん下に出ます。大きく見たいときは、各動画の下の「動画を大きく見る」を押してください。
+機能ごとに1本ずつ、短い動画にしました。見たい機能の名前を押すと、その動画に移ります。動画はこのページの中で動き、テロップはいちばん下に出ます。大きく見たいときは、各動画の下の「動画を大きく見る」を押してください。見終わったら、ブラウザの「戻る」を押すと、このページに戻ります。
 
 | 番号 | 機能 | できること |
 | --- | --- | --- |
@@ -48,7 +48,7 @@
 
 ![新規登録とログイン](docs/demo/01-login.gif)
 
-[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/01-login.mp4)
+[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/01-login.mp4)（戻るときは、ブラウザの「戻る」）
 
 <details>
 <summary>テロップの一覧</summary>
@@ -68,7 +68,7 @@
 
 ![イベントを作る](docs/demo/02-create-event.gif)
 
-[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/02-create-event.mp4)
+[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/02-create-event.mp4)（戻るときは、ブラウザの「戻る」）
 
 <details>
 <summary>テロップの一覧</summary>
@@ -88,7 +88,7 @@
 
 ![探す](docs/demo/03-search.gif)
 
-[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/03-search.mp4)
+[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/03-search.mp4)（戻るときは、ブラウザの「戻る」）
 
 <details>
 <summary>テロップの一覧</summary>
@@ -109,7 +109,7 @@
 
 ![申し込み](docs/demo/04-register.gif)
 
-[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/04-register.mp4)
+[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/04-register.mp4)（戻るときは、ブラウザの「戻る」）
 
 <details>
 <summary>テロップの一覧</summary>
@@ -129,7 +129,7 @@
 
 ![主催者の画面](docs/demo/05-organizer.gif)
 
-[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/05-organizer.mp4)
+[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/05-organizer.mp4)（戻るときは、ブラウザの「戻る」）
 
 <details>
 <summary>テロップの一覧</summary>
@@ -149,7 +149,7 @@
 
 ![通知](docs/demo/06-notification.gif)
 
-[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/06-notification.mp4)
+[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/06-notification.mp4)（戻るときは、ブラウザの「戻る」）
 
 <details>
 <summary>テロップの一覧</summary>
@@ -169,7 +169,7 @@
 
 ![カレンダー](docs/demo/07-calendar.gif)
 
-[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/07-calendar.mp4)
+[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/07-calendar.mp4)（戻るときは、ブラウザの「戻る」）
 
 <details>
 <summary>テロップの一覧</summary>
@@ -189,7 +189,7 @@
 
 ![質問](docs/demo/08-question.gif)
 
-[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/08-question.mp4)
+[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/08-question.mp4)（戻るときは、ブラウザの「戻る」）
 
 <details>
 <summary>テロップの一覧</summary>
@@ -208,7 +208,7 @@
 
 ![お知らせ](docs/demo/09-announcement.gif)
 
-[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/09-announcement.mp4)
+[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/09-announcement.mp4)（戻るときは、ブラウザの「戻る」）
 
 <details>
 <summary>テロップの一覧</summary>
@@ -227,7 +227,7 @@
 
 ![アンケート](docs/demo/10-feedback.gif)
 
-[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/10-feedback.mp4)
+[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/10-feedback.mp4)（戻るときは、ブラウザの「戻る」）
 
 <details>
 <summary>テロップの一覧</summary>
@@ -246,7 +246,7 @@
 
 ![運営への問い合わせ](docs/demo/11-inquiry.gif)
 
-[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/11-inquiry.mp4)
+[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/11-inquiry.mp4)（戻るときは、ブラウザの「戻る」）
 
 <details>
 <summary>テロップの一覧</summary>
@@ -266,7 +266,7 @@
 
 ![スマートフォンの幅](docs/demo/12-phone.gif)
 
-[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/12-phone.mp4)
+[動画を大きく見る（MP4）](https://junji-sakamoto.github.io/TOKYU-KADAI/12-phone.mp4)（戻るときは、ブラウザの「戻る」）
 
 <details>
 <summary>テロップの一覧</summary>
@@ -280,7 +280,7 @@
 
 ## 今できていること
 
-段階0〜段階8の機能がすべてでき、お客様の検収 OK をもらった。段階9で公開し、公開した URL での確認も済んだ。今いるところは[作業計画](docs/作業計画.md)にある。
+段階0〜段階9がすべて終わり、お客様の検収 OK をもらった。公開した URL での確認も済み、ふだんは止めている。今いるところは[作業計画](docs/作業計画.md)にある。
 
 | 段階 | 内容 | 状態 |
 | --- | --- | --- |
@@ -296,7 +296,7 @@
 | 段階6 | 通知（Issue #24） | 完了（検収 OK。#25） |
 | 段階7 | カレンダー（Issue #26） | 完了（検収 OK。#27） |
 | 段階8 | やり取り（Issue #35） | 完了（検収 OK。#36） |
-| 段階9 | 公開とデモの動画（Issue #38） | 作業中（公開は済み。#39、#40） |
+| 段階9 | 公開とデモの動画（Issue #38） | 完了（検収 OK。#39、#40、#41） |
 
 ## 主な機能
 
@@ -327,7 +327,7 @@ flowchart LR
 
 - 日時は、データベースに UTC で保存し、画面では日本時間で出す（[要件定義書](docs/要件定義書.md#51-日時とタイムゾーン) 5.1）
 - 申し込みは、条件付きの UPDATE で参加者数を足し、定員を超えないようにする（[要件定義書](docs/要件定義書.md#52-同時の申し込み) 5.2）
-- Render の無料プランは15分アクセスがないと止まるため、リマインダーはアプリの中のタイマーではなく、GitHub Actions から呼ぶ
+- Render の無料プランは15分アクセスがないと止まるため、リマインダーはアプリの中のタイマーではなく、GitHub Actions から呼ぶ。GitHub からは止まったアプリを起こせないので、リマインダーが届くのは、アプリが起きているとき
 
 ## 使う技術
 
@@ -361,7 +361,7 @@ RaiseChat の構成を土台にして、新しい課題に必要な部品を足�
 | 段階6 | 通知（リアルタイム、未読、メール、リマインダー） | 完了（検収 OK。#25） |
 | 段階7 | カレンダー | 完了（検収 OK。#27） |
 | 段階8 | やり取り（イベントへの質問、主催者からのお知らせ、運営への問い合わせ、参加後のアンケート） | 完了（検収 OK。#36） |
-| 段階9 | 公開（Render、Supabase）と、デモの動画 | 作業中（公開は済み。#39、#40） |
+| 段階9 | 公開（Render、Supabase）と、デモの動画 | 完了（検収 OK。#39、#40、#41） |
 
 ## 公開の範囲
 
